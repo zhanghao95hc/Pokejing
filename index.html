@@ -14,6 +14,12 @@
   <link rel="stylesheet" href="screen.css?edition=depth">
   <link rel="stylesheet" href="voyage.css">
   <link rel="stylesheet" href="tactics.css">
+  <link rel="preload" href="assets/celadon/daybreak.png" as="image">
+  <link rel="stylesheet" href="celadon.css">
+  <link rel="stylesheet" href="travel-book.css">
+  <link rel="stylesheet" href="field-art.css">
+  <link rel="stylesheet" href="battle-art.css">
+  <link rel="stylesheet" href="collection-art.css">
   <script defer src="reserve.js"></script>
   <script defer src="move-school.js"></script>
   <script defer src="catalog.js?edition=farfolio"></script>
@@ -27,10 +33,12 @@
   <script defer src="save-store.js"></script>
   <script defer src="voyage.js"></script>
   <script defer src="theater.js?edition=farfolio"></script>
-  <script defer src="ui.js?edition=voyage"></script>
+  <script defer src="field-art.js"></script>
+  <script defer src="celadon.js"></script>
+  <script defer src="ui.js?edition=celadon"></script>
 </head>
 <body>
-  <header id="top"><button type="button" class="menu-trigger" data-do="menu" aria-haspopup="dialog" aria-controls="gameMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h12M3 18h18"/></svg>菜单<kbd>M</kbd></button></header>
+  <header id="top"><button type="button" class="menu-trigger" data-do="menu" aria-haspopup="dialog" aria-controls="gameMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14M6 9h3m-3 4h3m6-4h3m-3 4h3"/></svg>菜单<kbd>M</kbd></button></header>
   <main id="screen"></main>
   <dialog id="gameMenu" aria-labelledby="menuTitle"></dialog>
   <dialog id="dialog"><div id="dialogBody"></div></dialog>

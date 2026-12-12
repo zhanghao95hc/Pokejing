@@ -146,8 +146,8 @@ function runMistcape() {
     const entry=entries.find(([k])=>k===page),home=page==="home";
     let body="";
     if(home){
-      body=`<div class="menu-vista"><strong>${s.starter?regionName():"雾岬研究站"}</strong><span>Levi　·　徽章 ${Number(s.badge)+Number(s.secondBadge)} / 2</span></div>
-      ${V.shortcut(s)}<nav class="menu-list" aria-label="冒险菜单栏目">${entries.map(([k,i,n,meta])=>`<button data-do="tab" data-arg="${k}" ${(!s.starter&&["places","bag","journal"].includes(k))?"disabled":""}><span class="menu-symbol">${icon(i)}</span><span><b>${n}</b><small>${meta}</small></span>${icon("chevron")}</button>`).join("")}</nav>
+      body=`${MistCeladon.banner(s,s.starter?regionName():"雾岬研究站")}
+      ${V.shortcut(s)}<nav class="menu-list" aria-label="冒险菜单栏目">${entries.map(([k,i,n,meta])=>`<button data-do="tab" data-arg="${k}" ${(!s.starter&&["places","bag","journal"].includes(k))?"disabled":""}><span aria-hidden="true" class="menu-symbol treasure-${i}"></span><span><b>${n}</b><small>${meta}</small></span>${icon("chevron")}</button>`).join("")}</nav>
       <button class="menu-save" data-do="tab" data-arg="settings">${icon(["ok","empty"].includes(saveStatus)?"save":"info")}${V.messages[saveStatus]} ${icon("chevron")}</button>`;
     }else if(page==="site")body=sitePanel(true);
     else if(page==="team")body=members();
@@ -170,6 +170,10 @@ function runMistcape() {
       <dl class="control-list"><div><dt>冒险手记</dt><dd>J</dd></div><div><dt>打开或关闭菜单</dt><dd>M</dd></div><div><dt>返回上一级</dt><dd>Esc</dd></div><div><dt>移动</dt><dd>WASD / 方向键</dd></div><div><dt>按住快跑</dt><dd>Shift</dd></div><div><dt>调查或交谈</dt><dd>E</dd></div><div><dt>自动寻路</dt><dd>点选地面或地点</dd></div></dl>`;
     }
     menu.dataset.page=page;
+    if(page==="site"){
+      menu.dataset.venue=MistCeladon.venue(s.region,activeSite());
+      menu.style.setProperty("--scenery","url(assets/color/"+s.region+".webp)");
+    }else delete menu.dataset.venue;
     const title=page==="site"?T.siteList(s.region)[T.near(s.pos,s.region)].name:entry?.[2]||"冒险菜单";
     menu.innerHTML=`<div class="menu-bar">${home||page==="site"?brandMark:'<button class="icon-btn" data-do="tab" data-arg="home" aria-label="返回主菜单">'+icon("back")+'</button>'}<h2 id="menuTitle">${title}</h2><button class="icon-btn" data-do="menuClose" aria-label="关闭菜单">${icon("close")}</button></div><div class="menu-body">${body}</div>`;
   }
@@ -187,15 +191,7 @@ function runMistcape() {
   function plate(k,mark=false){
     return `<div class="plate"><div class="plate-head"><span class="num"><small>谱</small> ${species[k].no}</span><span class="plate-types">${elType(k)}</span></div>${art(k,"spec-art")}${mark?`<span class="pick-mark">${icon("check")}</span>`:""}</div>`;
   }
-  function opening(){
-    const d=species[selected];
-    return `<section class="opening-scene"><div class="opening-brand">${brandMark}<span>雾岬物语</span></div>
-      <div class="opening-title"><div class="loc">${icon("pin")}雾岬研究站</div><h1>择一灵兽，<wbr>同行山海</h1><p>Levi，选一位伙伴，一起出发。</p></div>
-      <div class="starter-dock"><div class="starter-grid" role="group" aria-label="选择初始伙伴">${C.starters.map(k=>{
-        const m=species[k],chosen=k===selected;
-        return `<button class="specimen ${k} ${chosen?"selected":""}" data-do="select" data-arg="${k}" aria-pressed="${chosen}">${art(k,"starter-portrait")}<span class="spec-copy"><span class="starter-type">${icon(types[m.type][1])}${types[m.type][0]}</span><strong>${m.name}</strong><small>${m.trait} · ${m.role}</small></span>${chosen?'<span class="chosen-check">'+icon("check")+'</span>':""}</button>`;
-      }).join("")}</div><div class="selection"><p>${d.desc}</p>${btn("带上伙伴出发 "+icon("right"),"depart","","primary depart")}</div></div></section>`;
-  }
+  function opening(){return MistCeladon.opening(selected,icon);}
   function hp(m){const max=G.stat(m,0),value=Math.round(m.hp/max*100);return `<div class="hp" role="meter" aria-label="体力" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${m.hp}"><i class="${value<=22?"low":value<=45?"warn":""}" style="width:${value}%"></i></div><div class="hp-txt">HP ${m.hp} / ${max}${m.status?"　"+F.statusNames[m.status]:""}</div>`;}
   function activeSite(){
     const site=T.near(s.pos,s.region);
@@ -271,7 +267,7 @@ function runMistcape() {
     const signs=Object.entries(T.siteList(s.region)).map(([key,d])=>{
       const gate=T.passage(s.region,key);
       if(!gate)return "";
-      return `<button class="field-sign" style="left:${d.at[0]}%;top:${d.at[1]}%" data-do="travel" data-arg="${key}" aria-label="走到${d.name}">${icon("compass")}${T.areas[gate.region].name}</button>`;
+      return `<button class="field-sign" style="left:${d.at[0]}%;top:${d.at[1]}%" data-do="travel" data-arg="${key}" aria-label="走到${d.name}">${MistFieldArt.trail}${T.areas[gate.region].name}</button>`;
     }).join("");
     return figures+signs;
   }
@@ -283,7 +279,7 @@ function runMistcape() {
   }
   function world(){
     return `<section class="field-page" aria-label="${regionName()}"><div class="map-viewport"><div class="map ${s.region}" id="map" role="group" aria-label="${regionName()}可探索地图" tabindex="0"><canvas class="field-cover" width="${T.grid(s.region)[0]*20}" height="${T.grid(s.region)[1]*20}" aria-hidden="true"></canvas><div class="field-sightings">${fieldSightings()}</div><div class="field-landmarks">${fieldLandmarks()}</div><div class="walker-track"><div class="walker" role="img" aria-label="Levi"></div><i class="foot-grass" hidden aria-hidden="true"></i></div></div></div>
-    <div class="field-hud"><div class="touch-pad" aria-label="移动方向">${[["up","↑"],["left","←"],["down","↓"],["right","→"]].map(([k,n])=>`<button data-do="step" data-arg="${k}" aria-label="移动 ${n}">${n}</button>`).join("")}</div><button class="world-action" data-do="inspect" hidden>${icon("compass")} <span class="inspect-label">调查</span> <kbd>E</kbd></button></div></section>`;
+    ${MistFieldArt.atmosphere(s.region)}${MistFieldArt.controls(s.region,T.areas[s.region])}</section>`;
   }
   function sizeField(){
     if(!field)return;
@@ -360,7 +356,25 @@ function runMistcape() {
   }
   function meter(m,cls){
     const data=F.abilities[F.ability(m)],mods=cls==="own"?s.battle.playerStage:s.battle.foeStage;
-    return `<div class="meter ${cls}"><div class="meter-head"><strong>${species[m.kind].name}</strong><small>Lv.${m.level}</small></div>${hp(m)}<div class="meter-tags">${elType(m.kind)}<span>${data[0]}</span></div>${stagesReadout(mods)}${cls==="own"?`<div class="xp-mini" aria-label="经验 ${m.xp}"><i style="width:${Math.min(100,m.xp/G.threshold(m.level)*100)}%"></i></div>`:""}</div>`;
+    const affinities=C.affinity(m.kind).map(t=>`<span class="type" data-element="${t}">${icon(types[t][1])}${types[t][0]}</span>`).join("");
+    return `<div class="meter ${cls}"><div class="meter-head"><strong>${species[m.kind].name}</strong><small>Lv.${m.level}</small></div>${hp(m)}<div class="meter-tags">${affinities}<span class="ability-name" title="${data[1]}">${data[0]}</span></div>${stagesReadout(mods)}${cls==="own"?`<div class="xp-mini" aria-label="经验 ${m.xp}"><i style="width:${Math.min(100,m.xp/G.threshold(m.level)*100)}%"></i></div>`:""}</div>`;
+  }
+  // Keep the title's paragraph and the meter elements stable for turn animations.
+  function battleHeading(b,title,format){
+    return `<div class="page-title">
+      <div class="duel-title">
+        <svg class="duel-seal" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-linecap="round">
+          <circle cx="32" cy="32" r="27"/><circle cx="32" cy="32" r="24" stroke-dasharray="32 5.7"/>
+          <path d="M32 1 28 7l4 5 4-5ZM32 63l-4-6 4-5 4 5ZM1 32l6-4 5 4-5 4ZM63 32l-6-4-5 4 5 4Z" fill="#114647"/>
+          <path d="M12 37q6-2 11-12l4 4 7-12q9 16 18 19M17 38l6-7 5 5m-2 3 8-16q1 6 6 11m-5-4q1 6 11 9M15 41q7-3 17 0t17-1m-29 5q5-3 12-1t12 0" stroke-width="1.8"/>
+          <circle cx="23" cy="19" r="3.3" fill="#d46538"/>
+        </svg>
+        <div><h1>${title}</h1><p>回合 ${String(b.round).padStart(2,"0")}　·　${format}</p></div>
+      </div>${btn(icon("book")+" 记录","history")}
+    </div>`;
+  }
+  function roundLog(b){
+    return `<div class="panel round-log" aria-live="polite"><div class="small-label">${icon("book")}战斗记录</div><ul class="battle-log">${b.lines.map(l=>`<li>${journalHTML(l)}</li>`).join("")}</ul></div>`;
   }
   const battleName=mode=>mode==="challenge"?MistInvitations.hosts[s.battle.challenge].name:G.trainers[mode]?.name||({wild:regionName()+" · 野生相遇",camp:"巡林员的切磋",beacon:"守灯人的试炼",dome:"领航员的试炼"}[mode]);
   function duoCommands(m){
@@ -386,9 +400,9 @@ function runMistcape() {
       const usable=G.availableMoves(m),best=duoPlan(m,j,usable);
       return `<div class="pair-order"><b>${species[m.kind].name}</b><label>回合指令<select id="duo-move-${j}">${usable.map(id=>`<option value="${id}" ${id===best.id?"selected":""}>${moves[id][0]} · ${id==="strain"?"∞":m.skills.find(k=>k.id===id).pp} PP</option>`).join("")}${duoCommands(m)}</select></label><label>目标${best.target}</label></div>`;
     }
-    return `<section class="wrap page battle"><div class="page-title"><div><h1>灯台双打交流赛</h1><p>回合 ${String(b.round).padStart(2,"0")}　·　双打</p></div>${btn(icon("book")+" 记录","history")}</div>
-    <div class="arena duo-arena w-${b.weather} region-${s.region}">${weatherBadge(b)}<div class="pair-side">${actors.map((m,j)=>side(m,"我方",b.modA[b.allies[j]])).join("")}</div><div class="pair-side rival-side">${b.rivals.map((m,i)=>side(m,"对手",b.modF[i])).join("")}</div></div>
-    <div class="battle-desk"><div class="panel" aria-live="polite"><div class="small-label">战斗记录</div><ul class="battle-log">${b.lines.map(l=>`<li>${journalHTML(l)}</li>`).join("")}</ul></div><div class="panel">${b.result?`<h2>${b.result==="win"?"双打获胜":"挑战结束"}</h2><div class="dialog-foot">${btn(b.result==="win"?"继续探索":"回研究站休整","leave","","primary")}</div>`:`${actors.map(plan).join("")}<div class="dialog-foot">${btn("执行本回合","pairRound","","primary")}</div>`}</div></div></section>`;
+    return `<section class="wrap page battle">${battleHeading(b,"灯台双打交流赛","双打")}
+    <div class="arena duo-arena w-${b.weather} region-${s.region}" data-mode="pair">${weatherBadge(b)}<div class="pair-side">${actors.map((m,j)=>side(m,"我方",b.modA[b.allies[j]])).join("")}</div><div class="pair-side rival-side">${b.rivals.map((m,i)=>side(m,"对手",b.modF[i])).join("")}</div></div>
+    <div class="battle-desk">${roundLog(b)}<div class="panel command-board">${b.result?`<h2>${b.result==="win"?"双打获胜":"挑战结束"}</h2><div class="dialog-foot">${btn(b.result==="win"?"继续探索":"回研究站休整","leave","","primary")}</div>`:`${actors.map(plan).join("")}<div class="dialog-foot">${btn("执行本回合","pairRound","","primary")}</div>`}</div></div></section>`;
   }
   const battleSkills=m=>m.skills.some(k=>k.pp>0)?m.skills:[{id:"strain",pp:1}];
   const hpRange=(low,high)=>low===high?String(low):low+"–"+high;
@@ -408,8 +422,9 @@ function runMistcape() {
   function moveButton(a,sk,f,b){
     const [name,type,,,max]=moves[sk.id],view=forecast(a,sk.id,f,b);
     const pp=sk.id==="strain"?"∞":sk.pp+"/"+max;
-    return `<button class="move" data-do="move" data-arg="${sk.id}" title="${moveInfo(sk.id)}" ${sk.pp?"":"disabled"}>
-      <span class="move-line"><strong>${icon(types[type][1])} ${name}</strong><span class="move-pp">PP ${pp}</span></span>
+    return `<button class="move" data-do="move" data-arg="${sk.id}" data-element="${type}" title="${moveInfo(sk.id)}" ${sk.pp?"":"disabled"}>
+      <span class="move-mark" aria-label="${types[type][0]}">${icon(types[type][1])}</span>
+      <span class="move-line"><strong>${name}</strong><span class="move-pp">PP ${pp}</span></span>
       <small class="move-line"><span class="${view.tone||""}">${view.tag}</span><span>${view.summary}</span></small>
     </button>`;
   }
@@ -417,7 +432,7 @@ function runMistcape() {
     const b=s.battle,a=s.party[b.lead],f=b.rivals[b.foe];
     const rows=battleSkills(a).map(({id,pp})=>{
       const [name,type,power]=moves[id],view=forecast(a,id,f,b);
-      return `<section class="analysis-row">
+      return `<section class="analysis-row" data-element="${type}">
         <div class="move-line"><strong>${icon(types[type][1])} ${name}${pp?"":" · PP 用尽"}</strong><b class="${view.tone||""}">${power?view.tag+" · "+view.summary:view.tag}</b></div>
         <p>${moveInfo(id)}</p>${power?`<p class="analysis-after">${view.detail}</p>`:""}
       </section>`;
@@ -439,12 +454,46 @@ function runMistcape() {
       lost?`<h2>更换出战伙伴</h2><p class="note">当前伙伴已失去战斗能力。</p><div class="dialog-foot">${btn("选择队友","switchDialog","","primary")}</div>`:
       `<div class="move-line command-heading"><span class="small-label">选择招式 · 预计伤害</span>${btn(icon("info")+"招式分析","analysis","","analysis-trigger")}</div><div class="moves">${sks.map(sk=>moveButton(a,sk,f,b)).join("")}</div>
        <div class="tools battle-actions">${btn("换伙伴","switchDialog","","",s.party.filter(m=>m.hp>0).length<2)}${btn("药膏 ×"+s.supply.salves,"salve","","",!s.supply.salves||a.hp===G.stat(a,0))}${a.status?btn("清醒露 ×"+s.supply.tonic,"tonic","","",!s.supply.tonic):""}${b.mode==="wild"?btn("结缘铃 ×"+s.supply.bells,"bell","","",!s.supply.bells)+btn("离开","run"):""}</div>`;
-    return `<section class="wrap page battle"><div class="page-title"><div><h1>${battleName(b.mode)}</h1><p>回合 ${String(b.round).padStart(2,"0")}　·　${b.mode==="wild"?"野生相遇":(b.mode==="challenge"?"远域擂台":"训练师对战")+"　"+(b.foe+1)+" / "+b.rivals.length}</p></div>${btn(icon("book")+" 记录","history")}</div>
-    <div class="arena w-${b.weather} region-${s.region}">${weatherBadge(b)}${art(a.kind,"fighter ally")}${caught?"":art(f.kind,"fighter foe")+meter(f,"enemy")}${meter(a,"own")}</div><div class="battle-desk"><div class="panel" aria-live="polite"><div class="small-label">战斗记录</div><ul class="battle-log">${b.lines.map(l=>`<li>${journalHTML(l)}</li>`).join("")}</ul></div><div class="panel">${commands}</div></div></section>`;
+    const format=b.mode==="wild"?"野生相遇":(b.mode==="challenge"?"远域擂台":"训练师对战")+"　"+(b.foe+1)+" / "+b.rivals.length;
+    return `<section class="wrap page battle">${battleHeading(b,b.mode==="wild"?regionName():battleName(b.mode),format)}
+    <div class="arena w-${b.weather} region-${s.region}" data-mode="${b.mode}">${weatherBadge(b)}${art(a.kind,"fighter ally")}${caught?"":art(f.kind,"fighter foe")+meter(f,"enemy")}${meter(a,"own")}</div><div class="battle-desk">${roundLog(b)}<div class="panel command-board">${commands}</div></div></section>`;
   }
   function members(){
     if(!s.starter) return `<section class="wrap page"><div class="panel empty"><h2>等待第一位伙伴</h2><p>研究站的三位伙伴正等着 Levi。</p>${btn("前往选择","tab","adventure","primary")}</div></section>`;
-    return `<section class="wrap page"><div class="page-title"><div><p>携带 ${s.party.length} / 6 位伙伴　·　徽章 ${Number(s.badge)+Number(s.secondBadge)} / 2</p></div>${btn(icon("bag")+" 行囊","bag")}</div><div class="party-list">${s.party.map((m,i)=>`<article class="member ${m.kind} ${species[m.kind].type}">${plate(m.kind)}<div class="member-info"><h2>${species[m.kind].name}</h2><p>Lv.${m.level}　${species[m.kind].role}　${i===0?"首发":""}</p>${hp(m)}<div class="hp-txt">EXP ${m.xp} / ${G.threshold(m.level)}</div><div class="tools">${btn("详情","detail",i)}${i>0?btn("设为首发","lead",i,"",!!s.battle||!m.hp):""}</div></div></article>`).join("")}</div>${s.box.length?`<div class="subhead"><h2>研究站寄养</h2></div><div class="panel"><p class="note">在研究站可将寄养伙伴与队员交换。</p>${s.box.map((m,i)=>`<div class="dialog-row"><span>${species[m.kind].name}　Lv.${m.level}</span>${btn("交换队员","boxSelect",i,"",!!s.battle||activeSite()!=="lab")}</div>`).join("")}</div>`:""}</section>`;
+    const roster=s.party.map((m,i)=>{
+      const d=species[m.kind],goal=G.threshold(m.level);
+      const next=C.evolutions[m.kind],equipped=F.stock[m.held]?.name;
+      const moveList=i===0?m.skills.map(sk=>{
+        const [name,type]=moves[sk.id];
+        return `<li class="${type}">${icon(types[type][1])}<b>${name}</b><small>PP ${sk.pp}</small></li>`;
+      }).join(""):"";
+      return `<article class="member ${m.kind} ${d.type} ${i===0?"vanguard":""}">
+        ${plate(m.kind)}
+        <div class="member-info">
+          <div class="partner-name"><h2>${d.name}</h2><span>Lv.${m.level}</span></div>
+          <p>${d.role} · ${F.abilities[F.ability(m)][0]}${equipped?" · "+equipped:""}</p>
+          ${hp(m)}
+          <div class="growth-track"><i style="width:${m.level===50?100:Math.min(100,m.xp/goal*100)}%"></i></div>
+          <div class="hp-txt">${m.level===50?"已满级":"EXP "+m.xp+" / "+goal}</div>
+          <div class="tools">${btn("详情","detail",i,i===0?"primary":"")}${i>0?btn("设为首发","lead",i,"",!!s.battle||!m.hp):btn("招式谱","dojo",i)}</div>
+        </div>
+        ${i===0?`<span class="leader-ribbon">首发</span><div class="partner-moves">
+          <h3>携带招式</h3><ul>${moveList}</ul>
+          <p class="note">${next?icon("leaf")+" "+(m.level>=C.evolutionLevels[m.kind]?"已满足进化等级":"升至 Lv."+C.evolutionLevels[m.kind]+" 可进化"):icon("award")+" 终阶"}　${d.trait}</p>
+        </div>`:""}
+      </article>`;
+    }).join("");
+    const reserve=s.box.map((m,i)=>`<div class="dialog-row"><div class="inline">${art(m.kind)}<span>${species[m.kind].name}　Lv.${m.level}</span></div>${btn("交换队员","boxSelect",i,"",!!s.battle||activeSite()!=="lab")}</div>`).join("");
+    return `<section class="wrap page">
+      <div class="page-title party-top"><p>${icon("team")} 同行 ${s.party.length} / 6　${icon("award")} 徽章 ${Number(s.badge)+Number(s.secondBadge)} / 2</p>${btn(icon("bag")+" 行囊","bag")}</div>
+      <div class="party-list">${roster}</div>
+      ${s.party.length===1?`<aside class="first-partner">
+        <h3>${icon("book")} ${species[s.party[0].kind].name}小记</h3>
+        <p>${species[s.party[0].kind].desc}</p>
+        <button data-do="tab" data-arg="dex">翻阅灵兽谱 ${icon("chevron")}</button>
+      </aside>`:""}
+      ${reserve?`<div class="subhead"><h2>研究站寄养</h2></div><div class="panel"><p class="note">在研究站可将寄养伙伴与队员交换。</p>${reserve}</div>`:""}
+    </section>`;
   }
   let dexBook="field",farArea=0;
   function dex(){
@@ -453,13 +502,13 @@ function runMistcape() {
       const k=line[i],d=species[k],stage=line.length===1?"独立种":i===line.length-1?"终阶":i?"中阶":"初阶";
       const condition=i?"Lv."+C.evolutionLevels[line[i-1]]:"";
       const hint=i?"由"+species[line[i-1]].name+"培养获得。":d.habitat||(k==="snail"?"在潮声浅滩垂钓时寻找。":["crab","moth"].includes(k)?"在盐镜湾的芦荡中寻找。":"在雾岬海岸的高草中寻找。");
-      const portrait=known(k)?plate(k):`<div class="plate"><div class="plate-head"><span class="num">谱 ${d.no}</span></div>${icon("compass")}</div>`;
-      return `<article class="dex-entry ${k} ${d.type}">${portrait}<div class="member-info"><small>${stage} ${condition}</small><h2>${known(k)?d.name:"尚待发现"}</h2><p>${known(k)?d.desc:hint}</p>${known(k)&&i===0&&!C.starters.includes(k)?`<p class="note">${hint}</p>`:""}<span class="chip">${s.caught.includes(k)?"已结缘":s.seen.includes(k)?"已目击":known(k)?"研究站记录":"未目击"}</span></div></article>`;
+      const portrait=known(k)?plate(k):`<div class="plate undiscovered"><div class="plate-head"><span class="num"><small>谱</small> ${d.no}</span>${icon("compass")}</div>${art(k,"spec-art","未知灵兽剪影")}</div>`;
+      return `<article class="dex-entry ${k} ${d.type}">${portrait}<div class="member-info"><small>${stage} ${condition}</small><h2>${known(k)?d.name:"尚待发现"}</h2><p>${known(k)?d.desc:hint}</p>${known(k)&&i===0&&!C.starters.includes(k)?`<p class="note">${hint}</p>`:""}<span class="chip ${s.caught.includes(k)?"bonded":""}">${s.caught.includes(k)?"已结缘":s.seen.includes(k)?"已目击":known(k)?"研究站记录":"未目击"}</span></div></article>`;
     };
     const tabs='<div class="folio-tabs">'+btn("沿岸卷","dexBook","field",dexBook==="field"?"primary":"")+btn("远域卷","dexBook","far",dexBook==="far"?"primary":"")+'</div>';
     if(dexBook==="far"){
       const area=C.reserve[farArea];
-      return `${tabs}<label class="folio-select">拟定栖地 <select id="far-area">${C.reserve.map((a,i)=>`<option value="${i}" ${i===farArea?"selected":""}>${a.habitat}</option>`).join("")}</select></label>
+      return `${tabs}<label class="folio-select">远域栖地 <select id="far-area">${C.reserve.map((a,i)=>`<option value="${i}" ${i===farArea?"selected":""}>${a.habitat}</option>`).join("")}</select></label>
       ${V.sightings(s,farArea)}${area.families.map(f=>{
         const line=C.familyOf[f.id];return `<section class="dex-family"><h3>${C.lineage(f.id)}</h3><p class="note">${species[f.id].source} · ${f.motif}</p><div class="dex-grid">${line.map(k=>`<article class="dex-entry ${species[k].type}">${plate(k)}<div class="member-info"><h2>${species[k].name}</h2><small>${species[k].role} · ${line.length===1?"不进化":(line.indexOf(k)+1)+" / "+line.length+" 阶"}</small><p>${species[k].desc}</p>${s.seen.includes(k)?'<span class="chip">会武目击</span>':""}${btn("查看档案与招式","specPath",k)}</div></article>`).join("")}</div></section>`;
       }).join("")}`;
@@ -467,7 +516,7 @@ function runMistcape() {
     const local=C.lineages.filter(line=>!species[line[0]].reserve),count=local.flat().length;
     return `<section class="wrap page">${tabs}<div class="page-title"><p>沿岸已结缘 ${s.caught.filter(k=>species[k]&&!species[k].reserve).length} / ${count} 种形态　·　${local.length} 支谱系</p></div>${local.map(line=>{
       const base=species[line[0]],title=known(line[0])?base.name+"谱系":"灵兽谱 "+base.no;
-      return `<section class="dex-family"><h3>${title}</h3><div class="dex-grid">${line.map((_,i)=>card(line,i)).join("")}</div></section>`;
+      return `<section class="dex-family"><h3>${title}<span class="bond-marks" aria-label="本谱系已结缘 ${line.filter(k=>s.caught.includes(k)).length} 种">${line.map(k=>`<i class="${s.caught.includes(k)?"bonded":""}"></i>`).join("")}</span></h3><div class="dex-grid">${line.map((_,i)=>card(line,i)).join("")}</div></section>`;
     }).join("")}</section>`;
   }
   let enteringBattle=false;
@@ -496,10 +545,12 @@ function runMistcape() {
   }
   function closeDialog(){clearTimeout(fishTimer);fishReady=false;if($("#dialog").open) $("#dialog").close();}
   function modal(title,contents){
+    const changed=$("#dialog .dialog-head h2")?.textContent!==title;
     stopWalk();$("#dialogBody").innerHTML=`<div class="dialog-head"><h2>${title}</h2><button class="icon-btn" data-do="close" aria-label="关闭">${icon("close")}</button></div>${contents}`;
     if(!$("#dialog").open)$("#dialog").showModal();
+    if(changed)$("#dialog").scrollTop=0;
   }
-  function choose(k){selected=k;render();$(".specimen.selected")?.focus({preventScroll:true});beep(380+C.starters.indexOf(k)*70);}
+  function choose(k){selected=k;MistCeladon.select(k,icon);$(".specimen.selected")?.focus({preventScroll:true});beep(380+C.starters.indexOf(k)*70);}
   function setRunning(held){
     if(running===held)return;
     running=held;
@@ -661,14 +712,25 @@ function runMistcape() {
 }
   const itemIcon=id=>`<img class="item-art" src="assets/color/item-${id}.webp" alt="">`;
   function bagContents(){
-  const list=Object.entries(F.stock).map(([id,it])=>`<div class="dialog-row stocked">${itemIcon(id)}<div><b>${it.name} ×${s.supply[id]}</b><p class="note">${it.desc}</p></div>${["salves","tonic"].includes(id)&&!s.battle?btn("使用","useSelect",id,"",!s.supply[id]):""}</div>`).join("");
-  const questItems=Object.entries(J.errands).filter(([id])=>s.expedition[id]===3).map(([,entry])=>entry.item);
-  return `<div class="bag-ledger"><b>潮币 ${s.coins}</b><span>${s.badge?"潮光徽章":"徽章 0 / 2"}${s.secondBadge?" · 镜潮徽章":""}${s.rod?" · 潮线竿":""}${s.badge?" · 潮光招式卷":""}${s.secondBadge?" · 镜潮招式卷":""}</span></div>${questItems.length?`<p class="note">调查物品 · ${questItems.join("、")}</p>`:""}${list}<div class="dialog-foot tools">${btn("重新开始冒险","resetPrompt")}</div>`;
-}
+    const group=held=>Object.entries(F.stock).filter(([,item])=>!!item.hold===held).map(([id,it])=>`
+      <div class="dialog-row stocked">${itemIcon(id)}<div><b>${it.name}</b><span class="item-count">× ${s.supply[id]}</span><p class="note">${it.desc}</p></div>
+      ${["salves","tonic"].includes(id)&&!s.battle?btn("使用","useSelect",id,"",!s.supply[id]):""}</div>`).join("");
+    const keepsakes=[s.rod&&"潮线竿",s.badge&&"潮光招式卷",s.secondBadge&&"镜潮招式卷",
+      ...Object.entries(J.errands).filter(([id])=>s.expedition[id]===3).map(([,entry])=>entry.item)].filter(Boolean);
+    return `<div class="bag-ledger">
+      <b><i class="tide-coin" aria-hidden="true"></i>潮币 ${s.coins}</b>
+      <span>${s.badge?icon("award")+" 潮光徽章":"徽章 0 / 2"}${s.secondBadge?"　"+icon("award")+" 镜潮徽章":""}</span>
+      </div>
+      <h3 class="kit-heading">随身补给</h3>${group(false)}
+      <h3 class="kit-heading">灵兽携带物</h3>${group(true)}
+      ${keepsakes.length?`<h3 class="kit-heading">旅途藏品</h3><p class="keepsakes">${keepsakes.join("　·　")}</p>`:""}
+      <div class="dialog-foot tools">${btn("重新开始冒险","resetPrompt")}</div>`;
+  }
   function shop(){
-  if(s.battle||!service("shop"))return;
-  modal("沿岸补给所",`<div class="bag-ledger"><span>余额</span><b>${s.coins} 潮币</b></div>${Object.entries(F.stock).map(([id,it])=>`<div class="dialog-row stocked">${itemIcon(id)}<div><b>${it.name}</b><p class="note">${it.desc}</p><small>行囊 ×${s.supply[id]}</small></div>${btn(it.price+" 潮币","buy",id,"",s.coins<it.price)}</div>`).join("")}`);
-}
+    if(s.battle||!service("shop"))return;
+    modal("沿岸补给所",`<div class="bag-ledger"><b><i class="tide-coin" aria-hidden="true"></i>潮币 ${s.coins}</b><span>当前余额</span></div>
+      ${Object.entries(F.stock).map(([id,it])=>`<div class="dialog-row stocked">${itemIcon(id)}<div><b>${it.name}</b><span class="item-count">已有 ${s.supply[id]}</span><p class="note">${it.desc}</p></div>${btn(it.price+" 潮币","buy",id,"",s.coins<it.price)}</div>`).join("")}`);
+  }
   function inventoryTarget(id){
   modal("使用"+F.stock[id].name,s.party.map((m,i)=>`<div class="dialog-row"><div class="inline">${art(m.kind)}<div><b>${species[m.kind].name}</b><p class="note">HP ${m.hp}/${G.stat(m,0)}　${F.statusNames[m.status]||""}</p></div></div>${btn("使用","fieldUse",id+","+i,"",!m.hp||(id==="salves"?m.hp===G.stat(m,0):!m.status))}</div>`).join(""));
 }
@@ -682,14 +744,15 @@ function runMistcape() {
       const entries=plan.filter(e=>e.source===group);if(!entries.length)return "";
       return `<section class="study-group"><h3>${group}</h3>${entries.map(e=>{
         const equipped=m.skills.some(sk=>sk.id===e.id);
-        return `<div class="dialog-row"><div><small>${e.hint}</small><b>${moves[e.id][0]}</b><p class="note">${moveInfo(e.id)}</p></div>${desk?btn(equipped?"已装备":e.ready?"学习":"未解锁","chooseSlot",index+","+e.id,"",equipped||!e.ready):""}</div>`;
+        const [name,type]=moves[e.id];
+        return `<div class="dialog-row art-move ${type}">${icon(types[type][1])}<div><small>${e.hint}</small><b>${name}</b><p class="note">${moveInfo(e.id)}</p></div>${desk?btn(equipped?"已装备":e.ready?"学习":"未解锁","chooseSlot",index+","+e.id,"",equipped||!e.ready):""}</div>`;
       }).join("")}</section>`;
     }).join("");
   }
   function farDossier(kind){
     const d=species[kind],m={kind,level:1,skills:[]},[ability,trait]=F.abilities[F.ability(m)];
     const views=[[art(kind,"",d.name+"正面"),"正面"],[art(kind,"rear-art",d.name+"背面"),"背面"]];
-    modal(d.name+" · 灵兽档案",`<div class="folio-views">${views.map(([img,n])=>`<figure>${img}<figcaption>${n}</figcaption></figure>`).join("")}</div>
+    modal(d.name+" · 灵兽档案",`<div class="folio-views ${d.type}">${views.map(([img,n])=>`<figure>${img}<figcaption>${n}</figcaption></figure>`).join("")}</div>
       <p>${d.desc}</p><p class="note">${d.source} · ${d.motif}　${d.habitat}</p>
       <p><b>${d.role}</b>　${elType(kind)}</p><p class="note">${C.lineage(kind)}</p>
       <dl class="folio-stats">${F.labels.map((n,i)=>`<div><dt>${n}</dt><dd>${d.stats[i]}</dd></div>`).join("")}</dl>
@@ -715,11 +778,12 @@ function runMistcape() {
   const replayButtons=line.slice(0,stage).map((from,step)=>btn(stage===1?"重看进化":"重看第"+(step===0?"一":"二")+"次进化","replayEvolution",i+","+from)).join("");
   const canEvolve=C.evolutions[m.kind]&&m.level>=C.evolutionLevels[m.kind]&&!s.battle;
   const manage=!s.battle,atDesk=service("inn");
-  modal(d.name,`<div class="dossier"><div class="portrait">${art(m.kind)}</div><div>${elType(m.kind)}<h3>Lv.${m.level}　${d.role}</h3>${hp(m)}<small>EXP ${m.xp} / ${G.threshold(m.level)}</small></div></div>
+  const stats=F.labels.map((_,k)=>G.stat(m,k)),peak=Math.max(...stats);
+  modal(d.name,`<div class="dossier ${d.type}"><div class="portrait">${art(m.kind)}</div><div>${elType(m.kind)}<h3>Lv.${m.level}　${d.role}</h3>${hp(m)}<small>EXP ${m.xp} / ${G.threshold(m.level)}</small></div></div>
   <div class="skill-notes"><p><b>性格</b> ${F.disposition(m)}</p><p><b>特性</b> ${ability} · ${explain}</p><p><b>携带</b> ${F.stock[m.held]?.name||"空"}</p></div>
-  <table class="stat-table"><thead><tr><th>能力</th><th>数值</th><th>个体值</th><th>努力值</th></tr></thead><tbody>${F.labels.map((n,j)=>`<tr><th>${n}</th><td>${G.stat(m,j)}</td><td>${m.iv[j]}</td><td>${m.ev[j]}</td></tr>`).join("")}</tbody></table>
+  <table class="stat-table"><thead><tr><th>能力</th><th>数值</th><th>个体值</th><th>努力值</th></tr></thead><tbody>${F.labels.map((n,j)=>`<tr><th>${n}</th><td class="attribute-value"><i aria-hidden="true" style="width:${100*stats[j]/peak}%"></i><strong>${stats[j]}</strong></td><td>${m.iv[j]}</td><td>${m.ev[j]}</td></tr>`).join("")}</tbody></table>
   <p class="note">累计努力值 ${m.ev.reduce((a,b)=>a+b,0)} / 510</p><p class="note">第 ${stage+1} / ${line.length} 阶段　·　${C.lineage(m.kind)}</p>
-  ${m.skills.map(sk=>`<div class="dialog-row"><div><b>${moves[sk.id][0]}</b><p class="note">${moveInfo(sk.id)}</p></div><small>PP ${sk.pp}</small></div>`).join("")}
+  ${m.skills.map(sk=>`<div class="dialog-row art-move ${moves[sk.id][1]}">${icon(types[moves[sk.id][1]][1])}<div><b>${moves[sk.id][0]}</b><p class="note">${moveInfo(sk.id)}</p></div><small>PP ${sk.pp} / ${moves[sk.id][4]}</small></div>`).join("")}
   <div class="dialog-foot tools">${btn("更换携带物","equipment",i,"",!manage)}${btn("查看招式谱","dojo",i)}${m.offers?.length&&manage?btn("领悟新招","pendingSkills",i):""}${canEvolve?btn("现在进化","evolvePartner",i,"primary"):""}${replayButtons}${btn("返回","close")}</div>${!atDesk?"<p class='note dialog-foot'>在研究站、潮汐小屋或城镇客栈可以整备招式。</p>":""}`);
 }
   function cast(){

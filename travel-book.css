@@ -1,0 +1,147 @@
+:root {
+  --fibre:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='126' height='126'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23734324' opacity='.085' filter='url(%23paper)' d='M0 0h126v126H0z'/%3E%3C/svg%3E");
+  --book-leaf:var(--fibre),linear-gradient(100deg,#f1e6cd,#fff9ea 19%,#fcf4e1 86%,#efe4c9);
+  --silk-band:var(--damask),linear-gradient(115deg,#0a3037,#1b544f 52%,#0e383d);
+}
+.menu-trigger {
+  background:var(--silk-band); color:var(--shell); border-color:var(--brass); border-radius:12px 3px;
+  box-shadow:inset 0 0 0 3px #133532,inset 0 0 0 4px #d5af6a99,0 3px 9px #041d2490;
+}
+.menu-trigger svg { color:#ffdb91 }
+.menu-trigger:enabled:hover { filter:brightness(1.14); background:var(--silk-band) }
+.menu-trigger kbd { color:#ffeac0; border-color:#d6c28a99; background:#022a2c }
+body[data-scene=opening] #top { right:max(4vmin,env(safe-area-inset-right)); top:max(4vmin,env(safe-area-inset-top)) }
+#gameMenu,#dialog { color:#153b3c; background:var(--book-leaf); border-color:#c19c55; scrollbar-width:thin; scrollbar-color:#ac8a55 #efe6d1 }
+#gameMenu { width:min(480px,100vw); box-shadow:-10px 4px 56px #061d2566,inset 4px 0 0 #e2ca96,inset 6px 0 0 #956638; border-left:1px solid #e1bd73 }
+#gameMenu::backdrop,#dialog::backdrop { background:#061d25a1; backdrop-filter:blur(3px) }
+#gameMenu .menu-body { scrollbar-width:thin; scrollbar-color:#b49256 transparent }
+#gameMenu :focus-visible,#dialog :focus-visible { outline:2px solid #ad7132; outline-offset:1px }
+#gameMenu .menu-bar { min-height:65px; padding-block:max(9px,env(safe-area-inset-top)) 9px; border-bottom:3px double #e2bd73; background:var(--silk-band); box-shadow:0 2px 5px #5b3c1e33 }
+#gameMenu .menu-bar h2 { text-shadow:0 2px 3px #062627; font-size:clamp(22px,3dvh,28px) }
+#gameMenu .menu-bar .icon-btn,.dialog-head .icon-btn { border:1px solid #dabb75a6; border-radius:50%; width:38px; height:38px; color:#ffdfa0; background:#0c383ca8; display:inline-grid; place-items:center; padding:0 }
+.menu-bar .icon-btn:hover,.dialog-head .icon-btn:hover { color:white; background:#1c5854; border-color:#ffdc85 }
+#gameMenu .menu-bar .icon-btn:focus-visible { outline-color:#ffecb5 }
+#gameMenu[data-page=home] .menu-body { padding:clamp(14px,2.5dvh,24px) 22px 16px 26px }
+.travel-cover {
+  min-height:clamp(110px,18dvh,176px); padding:clamp(14px,2.5dvh,25px);
+  flex-direction:row; justify-content:space-between; align-items:end;
+  border:1px solid #95703c; border-radius:10px 2px 0 0; box-shadow:inset 0 0 0 3px #1d3a3566,inset 0 0 0 4px #ffda8f80;
+  background:linear-gradient(8deg,#092936e6,#132c3277 39%,transparent 68%),url("assets/celadon/daybreak.png") 72% 25% / cover;
+}
+.folio-hostname small { display:flex; align-items:center; gap:8px; color:#ffe3ac; margin:0 0 4px; font:600 14px var(--serif); text-shadow:0 1px 3px #182426 }
+.folio-hostname small i { width:18px; border-top:1px solid #ffe0a5 }
+.folio-hostname strong { font-size:clamp(23px,3.6dvh,34px); line-height:1.15; text-shadow:0 2px 6px #061d2e }
+.chapter-badges { display:flex; align-items:center; gap:7px }
+.chapter-badges span { display:grid; place-items:center; background:#082d35cf; border:1px solid #d0d4bdad; box-shadow:inset 0 0 0 2px #073238,inset 0 0 0 3px #ccceaa5e; width:38px; aspect-ratio:1; border-radius:50% }
+.chapter-badges svg { width:79%; stroke-width:2.2; color:#b7bba6 }
+.chapter-badges .earned { background:linear-gradient(130deg,#ffe9a1,#d49b48); box-shadow:inset 0 0 0 1px #edc672,inset 0 0 0 2px #8b552c,0 0 10px #fbe4a46b; border-color:#efdc96 }
+.chapter-badges .earned svg { color:#7c371d }
+.menu-body .goal-shortcut { border-color:#b6a578; color:#12483f; background:linear-gradient(90deg,#e1e9d3,#f3edd6); padding:11px 13px }
+.menu-body .goal-shortcut:hover { background:#fff1ca }
+.goal-shortcut>.ico:first-child { color:#963b26; font-size:17px }
+.menu-body .menu-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(8px,1.65dvh,16px); margin-top:clamp(12px,2.3dvh,24px) }
+.menu-body .menu-list button {
+  position:relative; display:flex; flex-direction:column; justify-content:center; padding:10px 3px 12px; gap:5px; text-align:center;
+  min-width:0; min-height:clamp(106px,16dvh,172px); border:1px solid #c7ac76; border-radius:14px 3px;
+  color:#143d3c; background:var(--fibre),radial-gradient(ellipse at 50% 25%,#fffdef,#fcf1d9 64%,#e9d5ae);
+  box-shadow:inset 0 0 0 3px #fff5dd,inset 0 0 0 4px #bb9b606e,0 2px 4px #58391716;
+}
+.menu-body .menu-list button::before,.menu-body .menu-list button::after { content:""; position:absolute; width:15px; height:15px; border:2px solid #b7924b; opacity:.7 }
+.menu-body .menu-list button::before { top:7px; left:7px; border-width:1px 0 0 1px; border-top-left-radius:9px }
+.menu-body .menu-list button::after { bottom:7px; right:7px; border-width:0 1px 1px 0; border-bottom-right-radius:9px }
+.menu-body .menu-list button:enabled:hover,.menu-body .menu-list button:focus-visible { background:var(--fibre),linear-gradient(#fff9e6,#ffebbc); border-color:#b0782d; box-shadow:inset 0 0 0 3px #ffefcd,inset 0 0 0 4px #c29348,0 4px 10px #724a192b }
+.menu-list button>.ico { display:none }
+.menu-list b { font:700 clamp(18px,2.5dvh,23px)/1.25 var(--brush); letter-spacing:.07em }
+.menu-list small { font-size:12px; color:#69644f; line-height:1.45 }
+.menu-list .menu-symbol {
+  width:clamp(45px,8dvh,86px); height:auto; aspect-ratio:1; border-radius:0;
+  background:transparent url("assets/celadon/treasures.png") 0 0 / 300% 200% no-repeat;
+  filter:drop-shadow(0 3px 2px #53260929);
+}
+.menu-list .treasure-pin { background-position:50% 0 }
+.menu-list .treasure-bag { background-position:100% 0 }
+.menu-list .treasure-leaf { background-position:0 100% }
+.menu-list .treasure-book { background-position:50% 100% }
+.menu-list .treasure-settings { background-position:100% 100% }
+.menu-save { margin:clamp(8px,1.6dvh,18px) auto 0; justify-content:center; color:#3e645c }
+.menu-save::before,.menu-save::after { content:""; width:40px; height:1px; background:linear-gradient(90deg,transparent,#ba9a5b) }
+.menu-save::after { transform:scaleX(-1) }
+#dialog { border-radius:12px 3px; border:1px solid #e9c681; box-shadow:inset 0 0 0 3px #f7e8c3,inset 0 0 0 4px #bba071,0 16px 60px #051e25a3 }
+.dialog-head { border-bottom:3px double #c2a573; padding-bottom:10px; gap:10px }
+.dialog-head h2 { font-size:clamp(20px,3dvh,26px); line-height:1.25 }
+.dialog-head h2::before { content:""; display:inline-block; height:.75em; width:4px; margin-right:.45em; background:#a13725; box-shadow:3px 0 0 #f3ddb3,4px 0 0 #ad703b }
+.dialog-head .icon-btn { flex:none; width:35px; height:35px; border-color:#b8a77e; background:transparent; color:var(--pine) }
+:where(#dialog,#gameMenu) .btn { border-radius:7px 2px; background:linear-gradient(#fff9e9,#eee0bf); color:#29483f; border:1px solid #b8a171; box-shadow:inset 0 0 0 2px #fff6d8,0 1px 2px #63492824 }
+:where(#dialog,#gameMenu) .btn.primary { border-color:#816739; background:var(--silk-band); color:#fff5d6; box-shadow:inset 0 0 0 2px #143c3d,inset 0 0 0 3px #d3b46e99,0 2px 4px #29341733 }
+:where(#dialog,#gameMenu) .btn:hover:enabled { filter:brightness(1.05) }
+:where(#dialog,#gameMenu) .btn.primary:hover:enabled { background:var(--silk-band); filter:brightness(1.13) }
+#gameMenu[data-page=site] { width:min(455px,calc(100vw - 28px)); max-height:92dvh; border:2px solid #d8b776; border-radius:16px 4px; box-shadow:inset 0 0 0 3px #fff1cf,inset 0 0 0 4px #c6a96e,0 22px 60px #061b24aa }
+#gameMenu[data-page=site] .menu-bar {
+  min-height:clamp(76px,16dvh,144px); background:linear-gradient(90deg,#062d38db,transparent 82%),url("assets/celadon/venues.png") 50% var(--print-y,0%) / 100% 308% no-repeat;
+  align-items:flex-end; padding:16px 18px; background-color:#103f40;
+}
+#gameMenu[data-venue=land] .menu-bar { background:linear-gradient(90deg,#092837d9,transparent),var(--scenery) center / cover #103f40 }
+#gameMenu[data-venue=harbour] { --print-y:50% }
+#gameMenu[data-venue=court] { --print-y:100% }
+#gameMenu[data-page=site] .menu-bar .icon-btn { align-self:flex-start; background:#0f3538dc }
+#gameMenu[data-page=site] .menu-bar h2 { font-size:clamp(24px,3.7dvh,34px); line-height:1.2; text-shadow:0 2px 8px #071c2e,0 0 2px #0c242c }
+#gameMenu[data-page=site] .menu-body { padding:17px 23px 21px }
+#gameMenu[data-page=site] .spot-panel { box-shadow:none; border-radius:0; overflow:visible }
+#gameMenu[data-page=site] .spot-panel p { font-size:14px; color:#3b5249; line-height:1.7; margin-bottom:14px }
+#gameMenu[data-page=site] .btn { font:600 17px var(--brush); letter-spacing:.08em }
+#gameMenu[data-page=site] .site-feedback:not(:empty) { background:#ebecd7; padding:9px; border-left:3px solid #47806e }
+#gameMenu[data-page=site] .site-journal { display:block; margin:6px auto 0; color:#7f5535 }
+.travel-atlas,.journey-card,.save-summary,.chapter-note,.spot-panel.panel { border:1px solid #b69d68; border-radius:8px 2px; overflow:hidden; box-shadow:0 3px 7px #75511b14 }
+.travel-atlas { overflow:visible; outline:1px solid #fbecc4; outline-offset:-4px }
+.journey-card,.chapter-note,.spot-panel.panel { background:var(--fibre),#fff9e9 }
+.journey-print { padding:18px; border-bottom:3px double #dcc083 }
+.journey-copy .btn { font:700 17px var(--brush) }
+.chapter-note { grid-template-columns:25% minmax(0,1fr); padding-right:11px; gap:12px }
+.chapter-note>div+div { padding:13px 0 }
+.chapter-note p { font-size:14px; line-height:1.6 }
+.chapter-note h3 { color:#113f3e; font-size:20px }
+.chapter-note small { color:#995332 }
+.chapter-map summary { font:700 16px/1.5 var(--brush) }
+.setting-list button { gap:14px; font-size:14px; color:#164443 }
+.setting-list button>.ico { width:23px; height:23px; color:#7a5b26 }
+.setting-list button span { font-size:12px; display:flex; gap:9px; align-items:center }
+.setting-list button span::after { content:""; width:32px; height:18px; border-radius:14px; background:radial-gradient(circle at 9px 50%,#fff9e5 6px,transparent 7px),#898d7c }
+.setting-list [aria-pressed=true] span::after { background:radial-gradient(circle at 23px 50%,#fff6ce 6px,transparent 7px),#206055 }
+.save-manager h3 { color:#815529 }
+.save-summary { background:linear-gradient(107deg,#103435c4,#0a3b3fda),url("assets/celadon/daybreak.png") 70% 25% / cover; color:#f9eed4 }
+.save-summary b { color:#ffdf91 }
+.control-list dd { margin-left:10px }
+@media(max-width:400px) {
+  #gameMenu[data-page=home] .menu-body { padding:15px 14px 15px 17px }
+  .chapter-badges span { width:31px }
+  .chapter-badges { gap:4px }
+  .menu-body .menu-list { gap:10px }
+  .menu-list small { font-size:11px }
+  .menu-body .menu-list button { min-height:100px }
+  .menu-save::before,.menu-save::after { width:18px }
+  .setting-list button { gap:8px }
+  .setting-list button span { gap:6px }
+}
+@media(max-height:675px) {
+  #gameMenu[data-page=home] .menu-body { padding-block:12px }
+  .travel-cover { min-height:80px; padding:12px }
+  .menu-body .menu-list { gap:8px; margin-top:9px }
+  .menu-body .menu-list button { min-height:0; padding:5px 2px; gap:1px }
+  .menu-list .menu-symbol { width:41px }
+  .menu-list b { font-size:16px }
+  .menu-save { margin-top:6px }
+}
+@media(min-width:640px) and (max-height:505px) {
+  #gameMenu[data-page=home] { width:min(570px,100vw) }
+  .menu-body .menu-list { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .travel-cover { min-height:58px; padding:10px 15px }
+  .folio-hostname { display:flex; align-items:center; gap:16px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #gameMenu[open]:not([data-page=site]) { animation:turn-leaf .22s ease-out }
+  #gameMenu[data-page=site][open], #dialog[open] { animation:open-book .18s ease-out }
+  .menu-list .menu-symbol { transition:transform .2s }
+  .menu-list button:enabled:hover .menu-symbol { transform:translateY(-2px) rotate(-4deg) }
+  @keyframes turn-leaf { from { transform:translateX(40px); opacity:.3 } }
+  @keyframes open-book { from { transform:translateY(9px); opacity:.3 } }
+}
