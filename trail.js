@@ -137,31 +137,37 @@ const MistTrail = (() => {
     }
     return nearest;
   }
-  function findRoute(start,arrived,region,allowGrass){
-    const queue=[start],prev=new Map([[cellId(start,region),null]]);
-    for(let i=0;i<queue.length;i++){
-      const p=queue[i];
-      if(arrived(p)){
-        const path=[];
-        for(let n=p;prev.get(cellId(n,region));n=prev.get(cellId(n,region)))path.push(n);
-        return path.reverse();
+  function findRoute(start,arrived,region,avoidGrass){
+    // FIFO visits shorter paths first. Revisit a tile only if a detour saves grass steps.
+    const queue=[{pos:start,grass:0,prev:null}];
+    const fewest=new Map([[cellId(start,region),0]]);
+    let best=null;
+    for(const node of queue){
+      const {pos,grass}=node;
+      if((best&&grass>=best.grass)||grass>fewest.get(cellId(pos,region)))continue;
+      if(arrived(pos)){
+        best=node;
+        if(!grass)break;
+        continue;
       }
       for(const [dx,dy] of directions){
-        const n={x:p.x+dx,y:p.y+dy},kind=tile(n,region);
-        if(kind===0||(!allowGrass&&kind===2)||prev.has(cellId(n,region)))continue;
-        prev.set(cellId(n,region),p);queue.push(n);
+        const next={x:pos.x+dx,y:pos.y+dy},kind=tile(next,region);
+        if(!kind)continue;
+        const cost=grass+(avoidGrass&&kind===2?1:0),id=cellId(next,region);
+        if(cost>=(fewest.get(id)??Infinity))continue;
+        fewest.set(id,cost);
+        queue.push({pos:next,grass:cost,prev:node});
       }
     }
-    return null;
+    if(!best)return null;
+    const path=[];
+    for(let node=best;node.prev;node=node.prev)path.push(node.pos);
+    return path.reverse();
   }
   function route(start,dest,region="coast"){
     if(!walkable(start,region)||!walkable(dest,region))return null;
     const arrived=p=>p.x===dest.x&&p.y===dest.y;
-    if(!tallGrass(start,region)&&!tallGrass(dest,region)){
-      const safe=findRoute(start,arrived,region,false);
-      if(safe)return safe;
-    }
-    return findRoute(start,arrived,region,true);
+    return findRoute(start,arrived,region,!tallGrass(dest,region));
   }
   const people=region=>regions[region].people;
   function sightings(region,complete){return (atlas.wildlife[region]||[]).filter(a=>!a.phase||a.phase===(complete?"after":"before"));}
@@ -174,7 +180,7 @@ const MistTrail = (() => {
     const person=people(region).find(p=>p.id===id);
     if(!person||!walkable(start,region))return null;
     const arrived=p=>canSpeak(p,person,region);
-    return findRoute(start,arrived,region,false)??findRoute(start,arrived,region,true);
+    return findRoute(start,arrived,region,true);
   }
   function near(pos,region="coast"){
     const [x,y]=toPct(pos,region),available=siteList(region);

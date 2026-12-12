@@ -4,6 +4,7 @@ const MistGame = (() => {
   const C=typeof MistCatalog!=="undefined"?MistCatalog:require("./catalog.js");
   const T=typeof MistTrail!=="undefined"?MistTrail:require("./trail.js");
   const F=typeof FieldRules!=="undefined"?FieldRules:require("./field-rules.js");
+  const invites=typeof MistInvitations!=="undefined"?MistInvitations:require("./invitations.js");
   const chapters=typeof MistChapters!=="undefined"?MistChapters:require("./chapters.js");
   const {species,moves,matchup}=C;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -135,10 +136,23 @@ const MistGame = (() => {
     const rivals=trainer?trainer.team.map(([kind,level])=>makeMon(kind,level,rng)):mode==="wild"?[makeMon(pool[Math.floor(rng()*pool.length)],base+Math.floor(rng()*(s.badge?5:3)),rng)]:
       mode==="camp"?[makeMon("spark",5,rng)]:mode==="dome"?[makeMon("crab",10,rng),makeMon("snail",12,rng),makeMon("glider",14,rng)]:[makeMon("twig",6,rng),makeMon("stone",7,rng)];
     if(mode==="dome")rivals[2].held="berry";
+    const intro=mode==="wild"?(fish?"浮标沉了下去，钓起了":track?"沿着踪迹，你遇见了":"草叶一动，出现了")+name(rivals[0])+"！":trainerName(mode)+"派出了"+name(rivals[0])+"。";
+    return beginSingle(s,mode,rivals,fish?"water":mode!=="wild"?"trainer":["cove","marsh","saltRoad"].includes(s.region)?"water":"grass",intro);
+  }
+  function startChallenge(s,index,rng=Math.random){
+    if(!invites.ready(s))return false;
+    const card=invites.preview(s,index);
+    if(!card)return false;
+    const rivals=card.team.map(({kind,level})=>makeMon(kind,level,rng));
+    rivals[2].held="berry";
+    if(!beginSingle(s,"challenge",rivals,"trainer",card.name+"派出了"+name(rivals[0])+"。"))return false;
+    Object.assign(s.battle,{challenge:index,weather:card.weather,weatherTurns:card.weather==="clear"?0:5});
+    return true;
+  }
+  function beginSingle(s,mode,rivals,entry,intro){
     const lead=s.party.findIndex(m=>m.hp>0);
     if(lead<0) return false;
-    const intro=mode==="wild"?(fish?"浮标沉了下去，钓起了":track?"沿着踪迹，你遇见了":"草叶一动，出现了")+name(rivals[0])+"！":trainerName(mode)+"派出了"+name(rivals[0])+"。";
-    s.battle={entry:fish?"water":mode!=="wild"?"trainer":["cove","marsh","saltRoad"].includes(s.region)?"water":"grass",mode,rivals,foe:0,lead,round:1,playerStage:stages(),foeStage:stages(),participants:[lead],lines:[intro],history:[intro],result:null,...F.initialWeather(s)};
+    s.battle={entry,mode,rivals,foe:0,lead,round:1,playerStage:stages(),foeStage:stages(),participants:[lead],lines:[intro],history:[intro],result:null,...F.initialWeather(s)};
     record(s.seen,rivals[0].kind);return true;
   }
   const factor=n=>n>=0?(2+n)/2:2/(2-n);
@@ -147,30 +161,81 @@ const MistGame = (() => {
     const bonus=ability==="swift"&&b.weather==="rain"?2:ability==="breeze"&&b.weather!=="rain"?1.25:1;
     return stat(m,5)*factor(mods.speed)*(m.status==="para"?.25:1)*bonus;
   }
-  function chooseAI(m,rng,target,b,mods) {
-    const options=m.skills.filter(sk=>sk.pp>0);
-    if(!options.length) return "strain";
-    if(target&&b.mode!=="wild"){
-      const rate=sk=>{
-        const [,type,power,accuracy,,,effect]=moves[sk.id];
-        if(!power){
-          if(effect==="heal")return m.hp<stat(m,0)*.55?95:0;
-          if(effect==="cleanse")return m.status?85:0;
-          if(effect==="haste"||effect==="ward")return (mods[effect==="haste"?"speed":"resist"]||0)<2?25:0;
-          if(effect==="sleep")return !target.status?45:0;
-          if(effect==="rain"||effect==="sun")return b.weather!==effect?37:0;
-          if(effect==="guard"&&(mods.guard||0)<2)return 18;
-          return 8;
-        }
-        if(type==="volt"&&F.ability(target)==="coil")return 0;
-        return power*(effect==="twice"?2:1)*accuracy/100*C.effectiveness(type,target.kind)*(C.affinity(m.kind).includes(type)?1.5:1)*F.weatherPower(b,type);
-      };
-      const ranked=options.map(sk=>({id:sk.id,score:rate(sk)*(.8+.4*rng())})).sort((a,c)=>c.score-a.score);
-      return ranked[0].id;
+  const absorbs=(t,id)=>moves[id][2]>0&&moves[id][1]==="volt"&&F.ability(t)==="coil";
+  function damageBase(a,id,t,b,am,tm,spread,crit){
+    const [,type,power,,,category,effect]=moves[id];
+    const phys=category==="physical";
+    const atkStage=(phys?am.attack:am.special)||0;
+    const defStage=effect==="breach"?0:(phys?tm.guard:tm.resist)||0;
+    const offense=stat(a,phys?1:3)*factor(crit?Math.max(0,atkStage):atkStage)*(phys&&a.status==="burn"?.5:1);
+    const defense=stat(t,phys?2:4)*factor(crit?Math.min(0,defStage):defStage);
+    const own=C.affinity(a.kind).includes(type);
+    const surge=a.hp<=stat(a,0)/3&&({roots:"leaf",ember:"fire",tide:"water"}[F.ability(a)]===type);
+    const empowered=(effect==="rainbound"&&b.weather==="rain")||(effect==="sunbound"&&b.weather==="sun")||
+      (effect==="punish"&&t.status)||(effect==="comeback"&&a.hp<=stat(a,0)/2);
+    return ((2+a.level*.4)*power*(empowered?1.5:1)*offense/(50*defense)+2)*
+      (own?1.5:1)*(own&&a.held==="lens"?1.1:1)*(surge?1.5:1)*F.weatherPower(b,type)*
+      C.effectiveness(type,t.kind)*spread*(crit?2:1);
+  }
+  const hitDamage=(base,roll)=>Math.max(1,Math.floor(base*roll));
+  function previewMove(m,id,target,b,am={},tm={},spread=1){
+    const absorbed=absorbs(target,id);
+    if(!moves[id][2]||absorbed)return {min:0,max:0,absorbed};
+    const base=damageBase(m,id,target,b,am,tm,spread,false);
+    const strikes=moves[id][6]==="twice"?2:1;
+    return {min:hitDamage(base,.85)*strikes,max:hitDamage(base,1)*strikes,absorbed};
+  }
+  function supportScore(m,effect,target,b,mods){
+    const hp=stat(m,0);
+    switch(effect){
+      case "heal":return m.hp<hp*.55?Math.floor(hp/2):0;
+      case "cleanse":return m.status?hp*.36:0;
+      case "sleep":return target.status?0:hp*.24;
+      case "rain":case "sun":return b.weather===effect?0:hp*.12;
+      case "haste":case "ward":case "guard":case "focus":{
+        const key={haste:"speed",ward:"resist",guard:"guard",focus:"special"}[effect];
+        return (mods[key]||0)<2?hp*.10:0;
+      }
+      case "protect":return mods.protectChain?0:hp*.06;
+      default:return hp*.05;
     }
-    const attacks=options.filter(sk=>moves[sk.id][1]!=="plain"&&moves[sk.id][2]>0);
+  }
+  function moveScore(m,id,target,b,mods={},defenders){
+    const [,,power,accuracy,,,effect]=moves[id];
+    if(!power)return supportScore(m,effect,target,b,mods);
+    // Player-side recommendations use the rival seats. Trainers supply their
+    // actual opposing seats, including any non-contiguous party indices.
+    const side=defenders??(b.rivals||[target]).map((mon,i)=>({mon,mods:b.modF?.[i]??b.foeStage}));
+    const hits=effect==="spread"&&b.mode==="pair"?side.filter(d=>d.mon.hp>0):
+      [{mon:target,mods:side.find(d=>d.mon===target)?.mods}];
+    const chance=accuracy/100;
+    let score=0;
+    for(const d of hits){
+      const t=d.mon,range=previewMove(m,id,t,b,mods,d.mods,hits.length>1?.75:1);
+      if(range.absorbed){
+        score-=Math.max(1,Math.min(stat(t,0)-t.hp,Math.floor(stat(t,0)/4)));
+        continue;
+      }
+      const average=(range.min+range.max)/2;
+      const hit=effect==="twice"?average/2:average;
+      score+=Math.min(t.hp,hit)*chance;
+      if(effect==="twice")score+=Math.min(Math.max(0,t.hp-hit),hit)*chance*chance;
+      // Removing an opponent's next turn is valuable even at just one HP.
+      if(range.min>=t.hp)score+=stat(m,0)*.32*chance;
+    }
+    return effect==="recoil"?score*.85:score;
+  }
+  function chooseAI(m,rng,target,b,mods,defenders) {
+    const usable=availableMoves(m);
+    if(b.mode!=="wild"){
+      const ranked=usable.map(id=>({id,score:moveScore(m,id,target,b,mods,defenders)*(.9+.2*rng())}));
+      return ranked.sort((a,c)=>c.score-a.score)[0].id;
+    }
+    const options=usable.filter(id=>!absorbs(target,id));
+    if(!options.length)return usable[0];
+    const attacks=options.filter(id=>moves[id][1]!=="plain"&&moves[id][2]>0);
     const pool=attacks.length&&rng()<.64?attacks:options;
-    return pool[Math.floor(rng()*pool.length)].id;
+    return pool[Math.floor(rng()*pool.length)];
   }
   const priority=id=>moves[id][6]==="protect"?3:moves[id][6]==="quick"?1:0;
   function beforeMove(a,id,am,lines,rng) {
@@ -212,28 +277,25 @@ const MistGame = (() => {
       }
       return effect==="protect"&&!am.shield?"failed":"status";
     }
-    if(F.ability(t)==="coil"&&type==="volt"){
+    if(absorbs(t,id)){
       t.hp=Math.min(stat(t,0),t.hp+Math.max(1,Math.floor(stat(t,0)/4)));
       lines.push(prefix+"，"+name(t)+"以蓄流吸收了电能。");return "absorb";
     }
-    const phys=moves[id][5]==="physical",mult=C.effectiveness(type,t.kind);
+    const mult=C.effectiveness(type,t.kind);
     const crit=rng()<(effect==="keen"?1/4:1/16)&&F.ability(t)!=="shell";
-    const atkStage=phys?am.attack:am.special||0,defStage=effect==="breach"?0:phys?tm.guard:tm.resist||0;
-    const offense=stat(a,phys?1:3)*factor(crit?Math.max(0,atkStage):atkStage)*(phys&&a.status==="burn"?.5:1);
-    const defense=stat(t,phys?2:4)*factor(crit?Math.min(0,defStage):defStage);
-    const own=C.affinity(a.kind).includes(type),low=a.hp<=stat(a,0)/3;
-    const surge=low&&({roots:"leaf",ember:"fire",tide:"water"}[F.ability(a)]===type);
-    const empowered=(effect==="rainbound"&&b.weather==="rain")||(effect==="sunbound"&&b.weather==="sun")||(effect==="punish"&&t.status)||(effect==="comeback"&&a.hp<=stat(a,0)/2);
-    const damage=Math.max(1,Math.floor(((2+a.level*.4)*power*(empowered?1.5:1)*offense/(50*defense)+2)*
-      (own?1.5:1)*(own&&a.held==="lens"?1.1:1)*(surge?1.5:1)*F.weatherPower(b,type)*mult*spread*(crit?2:1)*(.85+.15*rng())));
+    const damage=hitDamage(damageBase(a,id,t,b,am,tm,spread,crit),.85+.15*rng());
     const lost=Math.min(t.hp,damage); t.hp-=lost;
     lines.push(prefix+"，造成 "+lost+" 点伤害。"+(mult>1?"属性克制！":mult<1?"效果较弱。":"")+(crit?"命中要害！":""));
     if(effect==="drain"){a.hp=Math.min(stat(a,0),a.hp+Math.max(1,Math.floor(lost/2)));lines.push(name(a)+"汲取露水恢复了体力。");}
-    if(effect==="recoil") a.hp=Math.max(0,a.hp-Math.max(1,Math.floor(stat(a,0)/6)));
+    if(effect==="recoil"){
+      const recoil=Math.min(a.hp,Math.max(1,Math.floor(stat(a,0)/6)));
+      a.hp-=recoil;lines.push(name(a)+"受到 "+recoil+" 点反冲伤害。");
+      F.triggerHeld(a,lines);
+    }
     if(t.hp<=0) return "hit";
     if(effect==="slow"&&rng()<.4) {tm.speed=clamp(tm.speed-1,-6,6);lines.push(name(t)+"的速度下降了。");}
-    if(!t.status && effect==="burn" && species[t.kind].type!=="fire" && rng()<.18){t.status="burn";lines.push(name(t)+"陷入灼伤。");}
-    if(!t.status && effect==="para" && species[t.kind].type!=="volt" && rng()<.22){t.status="para";lines.push(name(t)+"陷入麻痹。");}
+    if(!t.status && effect==="burn" && !C.affinity(t.kind).includes("fire") && rng()<.18){t.status="burn";lines.push(name(t)+"陷入灼伤。");}
+    if(!t.status && effect==="para" && !C.affinity(t.kind).includes("volt") && rng()<.22){t.status="para";lines.push(name(t)+"陷入麻痹。");}
     if(!t.status&&effect==="poison"&&rng()<.35){t.status="poison";lines.push(name(t)+"中毒了。");}
     F.triggerHeld(t,lines);F.triggerHeld(a,lines);
     return "hit";
@@ -280,11 +342,11 @@ const MistGame = (() => {
     if(enemy.hp<=0) {
       if(b.foe+1<b.rivals.length) {
         b.foe++;b.foeStage=stages();b.participants=[b.lead];record(s.seen,b.rivals[b.foe].kind);
-        b.lines.push(trainerName(b.mode)+"派出了"+name(b.rivals[b.foe])+"！");
+        b.lines.push((b.mode==="challenge"?invites.hosts[b.challenge].name:trainerName(b.mode))+"派出了"+name(b.rivals[b.foe])+"！");
       } else {
         b.result="win";
         if(trainers[b.mode])record(s.expedition.trained,b.mode);
-        const reward=trainers[b.mode]?.reward??{wild:6,camp:24,beacon:40,dome:75}[b.mode];s.coins+=reward;b.lines.push("获得 "+reward+" 枚潮币。");
+        const reward=b.mode==="challenge"?invites.reward(s,b.challenge,b.lines):trainers[b.mode]?.reward??{wild:6,camp:24,beacon:40,dome:75}[b.mode];s.coins+=reward;b.lines.push("获得 "+reward+" 枚潮币。");
         if(b.mode==="camp"&&!s.camp) {s.camp=true;s.supply.salves+=2;b.lines.push("青禾交给你两份药膏，解开练习场的栈门：「海上少了一点灯火。上栖风岭听听风，我在岸边接船。」");}
         if(b.mode==="beacon"&&!s.badge) {s.badge=true;b.lines.push("获得潮光徽章！灯台与研究站开通了前往盐镜湾的航线。");}
         if(b.mode==="dome"&&!s.secondBadge){s.secondBadge=true;b.lines.push("汐弦将镜潮徽章压在那张拓片上：「让船找到归路的人，也该在这张海图上留个名字。」");}
@@ -330,7 +392,7 @@ const MistGame = (() => {
     }
     if(!b.result&&!forced) {
       const playerSeat=seat("ally0",ally,b.playerStage),foeSeat=seat("foe0",foe,b.foeStage);
-      const ai=chooseAI(foe,rng,ally,b,b.foeStage),opponent=()=>attack(foeSeat,[playerSeat],ai,b,rng,events);
+      const ai=chooseAI(foe,rng,ally,b,b.foeStage,[playerSeat]),opponent=()=>attack(foeSeat,[playerSeat],ai,b,rng,events);
       if(action==="move") {
         const orderPriority=priority(arg)-priority(ai);
         const diff=speed(ally,b.playerStage,b)-speed(foe,b.foeStage,b);
@@ -382,10 +444,16 @@ const MistGame = (() => {
     }
     for(const mods of [...b.modA,...b.modF])mods.shield=false;
     orders.forEach((o,j)=>{if(!o.action)schedule(true,b.allies[j],o.move,o.target);else b.modA[b.allies[j]].protectChain=0;});
+    const defenders=b.allies.map(i=>({mon:s.party[i],mods:b.modA[i]}));
     b.rivals.forEach((m,i)=>{
       if(!m.hp)return;
-      const target=b.allies[Math.floor(rng()*b.allies.length)];
-      schedule(false,i,chooseAI(m,rng,s.party[target],b,b.modF[i]),target);
+      let target=b.allies[Math.floor(rng()*b.allies.length)];
+      const chosen=chooseAI(m,rng,s.party[target],b,b.modF[i],defenders);
+      if(absorbs(s.party[target],chosen)&&moves[chosen][6]!=="spread"){
+        const other=b.allies.find(j=>!absorbs(s.party[j],chosen));
+        if(other!==undefined)target=other;
+      }
+      schedule(false,i,chosen,target);
     });
     orders.forEach((o,j)=>{
       const old=b.allies[j];
@@ -413,18 +481,22 @@ const MistGame = (() => {
       F.residual(mon,b.lines);
     }
     F.endWeather(b);
-    b.allies=b.allies.filter(i=>s.party[i].hp>0);
-    for(let i=0;i<s.party.length&&b.allies.length<2;i++){
-      if(s.party[i].hp>0&&!b.allies.includes(i)){
-        b.allies.push(i);record(b.participants,i);b.lines.push(name(s.party[i])+"接替出战。");
-      }
-    }
-    if(!b.allies.length){b.result="loss";b.lines.push("队伍已尽力，回研究站休整吧。");}
+    if(!s.party.some(m=>m.hp>0)){b.result="loss";b.lines.push("队伍已尽力，回研究站休整吧。");}
     else if(!b.rivals.some(m=>m.hp>0)){
       b.result="win";s.pairWon=true;s.coins+=50;b.lines.push("Levi 赢下了灯台双打交流赛，获得 50 枚潮币！");
       const living=b.participants.filter(i=>s.party[i].hp>0);
       for(const i of living){for(const foe of b.rivals)F.growth(s.party[i],foe);awardExperience(s,i,Math.ceil(160/living.length));}
-    } else b.round++;
+    } else {
+      for(let slot=0;slot<b.allies.length;slot++){
+        if(s.party[b.allies[slot]].hp>0)continue;
+        const next=s.party.findIndex((m,i)=>m.hp>0&&!b.allies.includes(i));
+        if(next<0)break;
+        b.allies[slot]=next;b.modA[next]=stages();record(b.participants,next);
+        b.lines.push(name(s.party[next])+"接替出战。");
+      }
+      b.round++;
+    }
+    b.allies=b.allies.filter(i=>s.party[i].hp>0);
     b.history=b.history.concat(b.lines).slice(-80);return true;
   }
   function leaveBattle(s) {
@@ -447,28 +519,67 @@ const MistGame = (() => {
     return true;
   }
   function valid(s) {
-    const mon=m=>m&&Object.hasOwn(species,m.kind)&&Number.isInteger(m.level)&&m.level>=1&&m.level<=50&&
-      Array.isArray(m.iv)&&m.iv.length===6&&m.iv.every(Number.isFinite)&&Number.isFinite(m.hp)&&m.hp>=0&&m.hp<=stat(m,0)&&
-      Number.isFinite(m.xp)&&Number.isInteger(m.nature)&&m.nature>=0&&m.nature<25&&Array.isArray(m.ev)&&m.ev.length===6&&
-      m.ev.every(v=>Number.isInteger(v)&&v>=0&&v<=255)&&m.ev.reduce((a,b)=>a+b,0)<=510&&(!m.held||F.stock[m.held]?.hold)&&
-      [m.offers,m.remembered].every(list=>list===undefined||(Array.isArray(list)&&list.every(id=>Object.hasOwn(moves,id))))&&
-      Array.isArray(m.skills)&&m.skills.length>0&&m.skills.length<=4&&m.skills.every(k=>!!moves[k.id]&&Number.isInteger(k.pp)&&k.pp>=0);
-    if(!s||s.version!==2||!Object.hasOwn(T.areas,s.region)||!Number.isInteger(s.coins)||s.coins<0||!Array.isArray(s.party)||!s.party.every(mon)||s.party.length>6||!Array.isArray(s.box)||!s.box.every(mon)) return false;
-    if((s.starter===null?s.party.length!==0:!C.starters.includes(s.starter)||!s.party.length)||!s.pos||!Number.isInteger(s.pos.x)||!Number.isInteger(s.pos.y)||!T.walkable(s.pos,s.region)||
-      !Array.isArray(s.seen)||!Array.isArray(s.caught)||!s.supply||!Object.keys(F.stock).every(id=>Number.isInteger(s.supply[id])&&s.supply[id]>=0)) return false;
-    if(!chapters.valid(s.chapters)||!chapters.validExpedition(s.expedition))return false;
-    if(!s.battle) return true;
-    const b=s.battle;
-    if(b.mode==="pair") return Array.isArray(b.rivals)&&b.rivals.length===2&&b.rivals.every(mon)&&Array.isArray(b.allies)&&
-      b.allies.every(i=>!!s.party[i])&&Array.isArray(b.modA)&&b.modA.length===s.party.length&&Array.isArray(b.modF)&&b.modF.length===2&&
-      Array.isArray(b.lines)&&Array.isArray(b.history)&&Array.isArray(b.participants);
-    return (Object.hasOwn(trainers,b.mode)||["camp","beacon","wild","dome"].includes(b.mode))&&Array.isArray(b.rivals)&&b.rivals.every(mon)&&!!b.rivals[b.foe]&&!!s.party[b.lead]&&
-      Array.isArray(b.lines)&&Array.isArray(b.history)&&Array.isArray(b.participants)&&b.participants.every(i=>!!s.party[i])&&!!b.playerStage&&!!b.foeStage;
+    const object=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
+    const integer=(v,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+    const known=(table,key)=>typeof key==="string"&&Object.hasOwn(table,key);
+    const text=v=>typeof v==="string"&&!/[<>]/.test(v);
+    const list=(a,check)=>Array.isArray(a)&&a.every(check);
+    const unique=(a,check)=>list(a,check)&&new Set(a).size===a.length;
+    const skill=k=>object(k)&&known(moves,k.id)&&integer(k.pp,0,moves[k.id][4]);
+    const stats=(a,max)=>Array.isArray(a)&&a.length===6&&a.every(n=>integer(n,0,max));
+    const mon=m=>object(m)&&known(species,m.kind)&&integer(m.level,1,50)&&
+      stats(m.iv,31)&&stats(m.ev,255)&&m.ev.reduce((a,b)=>a+b,0)<=510&&
+      integer(m.nature,0,24)&&integer(m.hp,0,stat(m,0))&&integer(m.xp)&&
+      (m.status===""||known(F.statusNames,m.status))&&integer(m.sleep,0,3)&&
+      (m.held===""||(known(F.stock,m.held)&&F.stock[m.held].hold))&&
+      [m.offers,m.remembered].every(a=>a===undefined||unique(a,id=>known(moves,id)))&&
+      list(m.skills,skill)&&integer(m.skills.length,1,4)&&new Set(m.skills.map(k=>k.id)).size===m.skills.length;
+    if(!object(s)||s.version!==2||!known(T.areas,s.region)||!integer(s.coins)||!integer(s.steps)||!integer(s.grace))return false;
+    if(!list(s.party,mon)||s.party.length>6||!list(s.box,mon))return false;
+    if(s.starter===null?s.party.length||s.battle:!C.starters.includes(s.starter)||!s.party.length)return false;
+    if(!object(s.pos)||!integer(s.pos.x)||!integer(s.pos.y)||!T.walkable(s.pos,s.region))return false;
+    if(![s.seen,s.caught].every(a=>list(a,k=>known(species,k))))return false;
+    if(!object(s.supply)||!Object.keys(F.stock).every(id=>integer(s.supply[id])))return false;
+    if(![s.badge,s.secondBadge,s.camp,s.rod,s.sound].every(flag=>typeof flag==="boolean"))return false;
+    if(![s.follow,s.pairWon].every(flag=>flag===undefined||typeof flag==="boolean"))return false;
+    if(!text(s.notice)||!chapters.valid(s.chapters)||!chapters.validExpedition(s.expedition))return false;
+    if(s.pendingEvolutions!==undefined&&!list(s.pendingEvolutions,k=>known(C.evolutions,k)))return false;
+    const invitation=i=>integer(i,0,invites.hosts.length-1);
+    if(s.challengeWins!==undefined&&!unique(s.challengeWins,invitation))return false;
+    if(s.battle===null)return true;
+
+    const b=s.battle,member=i=>integer(i,0,s.party.length-1);
+    const stage=v=>object(v)&&["attack","guard","speed"].every(k=>integer(v[k],-6,6))&&
+      ["special","resist"].every(k=>v[k]===undefined||integer(v[k],-6,6))&&
+      (v.shield===undefined||typeof v.shield==="boolean")&&(v.protectChain===undefined||integer(v.protectChain));
+    if(!object(b)||!integer(b.round,1)||!list(b.lines,text)||!list(b.history,text))return false;
+    if(!known(F.weatherNames,b.weather)||!integer(b.weatherTurns,0,5))return false;
+    if(b.entry!==undefined&&!["grass","water","trainer","pair"].includes(b.entry))return false;
+    if(![null,"win","loss","caught","run"].includes(b.result))return false;
+    if((b.result==="caught"||b.result==="run")&&b.mode!=="wild")return false;
+    if(!list(b.rivals,mon)||!b.rivals.length||!unique(b.participants,member)||!b.participants.length)return false;
+    if(!b.result&&(!b.rivals.some(m=>m.hp)||!s.party.some(m=>m.hp)))return false;
+    if(b.mode==="pair"){
+      // Terminal rounds can have zero active allies even when a reserve survived.
+      return b.rivals.length===2&&unique(b.allies,member)&&integer(b.allies.length,b.result?0:1,2)&&
+        b.allies.every(i=>s.party[i].hp>0&&b.participants.includes(i))&&
+        list(b.modA,stage)&&b.modA.length===s.party.length&&list(b.modF,stage)&&b.modF.length===2;
+    }
+    if(b.mode==="challenge"){
+      if(!invitation(b.challenge)||b.rivals.length!==3)return false;
+    }else if(!known(trainers,b.mode)&&!["camp","beacon","wild","dome"].includes(b.mode))return false;
+    return integer(b.foe,0,b.rivals.length-1)&&(!!b.result||b.rivals[b.foe].hp>0)&&
+      member(b.lead)&&b.participants.includes(b.lead)&&stage(b.playerStage)&&stage(b.foeStage)&&
+      (b.attempts===undefined||integer(b.attempts));
   }
   function loadSave(previous){
+    if(!previous||![1,2].includes(previous.version))return null;
+    if(previous.battle!=null&&(typeof previous.battle!=="object"||Array.isArray(previous.battle)))return null;
     const s=F.upgrade(previous);
-    if(!s||!Object.hasOwn(T.areas,s.region))return null;
-    s.chapters??=chapters.fresh();
+    if(typeof s.region!=="string"||!Object.hasOwn(T.areas,s.region)||!s.pos||
+      !Number.isInteger(s.pos.x)||!Number.isInteger(s.pos.y))return null;
+    if(s.chapters===undefined)s.chapters=chapters.fresh();
+    if(!chapters.valid(s.chapters))return null;
     if(s.expedition===undefined){
       s.expedition=chapters.expedition();
       s.expedition.legacy=Object.keys(chapters.errands).filter(id=>s.chapters[id]>0||s.region===id||(id==="ridge"?s.badge:s.secondBadge));
@@ -480,6 +591,6 @@ const MistGame = (() => {
     }
     return valid(s)?s:null;
   }
-  return {trainers,stat,resolveOffer,threshold,makeMon,fresh,start,restore,gain,evolvePartner,encounter,act,leaveBattle,step,valid,loadSave,startPair,pairRound,availableMoves,sail,chapters,canBeacon,hasLocal,canDuel};
+  return {trainers,stat,moveScore,previewMove,resolveOffer,threshold,makeMon,fresh,start,restore,gain,evolvePartner,encounter,startChallenge,act,leaveBattle,step,valid,loadSave,startPair,pairRound,availableMoves,sail,chapters,canBeacon,hasLocal,canDuel};
 })();
 if(typeof module!=="undefined") module.exports=MistGame;

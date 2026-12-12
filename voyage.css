@@ -1,0 +1,82 @@
+.goal-shortcut,.route-stop {
+  display:flex; align-items:center; gap:8px; padding:11px 12px; min-height:44px;
+  color:#16493e; font-size:14px; border:1px solid #b2b99f; border-radius:3px; background:#e5ecd9;
+}
+.goal-shortcut { width:100%; margin:10px 0; text-align:left }
+.goal-shortcut span,.route-stop span { flex:1; font-weight:650 }
+.goal-shortcut:hover,.site-journal:hover { background:#d6e5cb }
+.goal-shortcut small { color:#546d57; font-size:12px }
+.menu-vista + .goal-shortcut { margin:0; border-top:0; border-radius:0 0 4px 4px }
+.goal-shortcut + .menu-list { margin-top:3px }
+.menu-save { padding:6px 0 }
+.site-journal,.old-clue summary { cursor:pointer; font-size:13px; color:#276352; padding:6px 0; text-decoration:underline; text-underline-offset:4px }
+.old-clue { font-size:13px; line-height:1.7; color:#625137 }
+.atlas-pin.waypoint { background:#963f2c; color:#fff9e2; outline:2px solid #fff4ca; z-index:1 }
+.route-stop {
+  position:absolute; top:var(--hud-top); left:var(--hud-right); z-index:4; color:#fffbe8;
+  background:#143d38ee; border-color:#d4bc85; box-shadow:0 2px 10px #17261f45;
+  max-width:calc(100% - 155px); font-size:13px;
+}
+.route-stop small { color:#f0d8a3; border-left:1px solid #c8b38488; padding-left:9px }
+.journey-card { background:#fffaf0; border:1px solid #bfb699; border-radius:4px; overflow:hidden; margin-bottom:16px }
+.journey-print,.invite-banner { background-size:cover; background-position:center; color:#fff8df; padding:15px 18px; position:relative }
+.journey-print h3,.invite-banner h3 { font:700 26px var(--brush); letter-spacing:.08em; margin-top:5px }
+.journey-print small,.invite-banner small { color:#f6dfa5; font-size:12px; letter-spacing:.1em }
+.journey-copy { padding:14px 16px; font-size:14px; line-height:1.75 }
+.voyage-clue { display:flex; align-items:baseline; gap:7px; margin-top:12px; padding:10px; background:#f6eed7; color:#6f4825; font-size:13px; border-left:2px solid #aa6534 }
+.journey-path { list-style:none; display:flex; flex-wrap:wrap; padding:0; gap:2px 6px; margin:12px 0; color:#406457; font-size:12px }
+.journey-path li:not(:last-child)::after { content:" ›"; color:#886e36; margin-left:5px }
+.journey-path li:last-child { color:#92442e; font-weight:700 }
+.journey-copy .btn { width:100%; min-height:44px }
+.journey-copy small,.save-manager small { display:block; font-size:12px; color:#647059; margin-top:8px }
+.journey-copy small { text-align:center }
+.save-manager { margin:18px 0; border-block:1px solid #cbc3ad; padding:15px 0; font-size:13px }
+.save-manager h3 { font:700 19px var(--brush) }
+.save-manager .warning { color:#8f341f }
+.save-manager .tools { margin:10px 0 0; display:flex; gap:6px; flex-wrap:wrap }
+.save-manager .btn { padding:10px 8px; flex:auto; font-size:13px }
+.save-summary { display:flex; align-items:center; gap:12px; margin:10px 0; background:#e9ebda; padding:10px }
+.save-summary img { width:20%; height:72px; object-fit:contain }
+.save-summary b,.save-summary span { display:block; font-size:13px; line-height:1.7 }
+.save-summary b { color:#204f44; font-size:15px }
+.invite-index,.invite-reward { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px }
+.invite-index b,.invite-reward strong { color:#844126 }
+.seal-strip { display:grid; grid-template-columns:repeat(10,1fr); gap:5px; margin:10px 0 15px }
+.seal-strip button { font:600 15px var(--serif); padding:0; color:#536051; border:1px solid #b1b394; height:36px; border-radius:3px; background:#ede9d9 }
+.seal-strip button:hover { border-color:#8c5037 }
+.seal-strip button.sealed { background:#993e2c; color:#fff6da; box-shadow:inset 0 0 0 2px #993e2c,inset 0 0 0 3px #f3deb8; font:700 18px var(--brush) }
+.seal-strip button[aria-pressed=true] { outline:2px solid #a57532; outline-offset:1px; background:#214c44; color:white; box-shadow:none }
+.invite-banner { background-image:linear-gradient(90deg,#0e3432f7,#14302d44),url("assets/color/arena.webp"); background-position:center 26% }
+.invite-banner span { position:absolute; right:11px; bottom:12px; font-size:12px; padding:4px 9px; background:#143630cc; border-radius:2px }
+.host-quote { font-size:14px; line-height:1.7; padding:12px 0 }
+.host-quote b { color:#764027 }
+.invite-team { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:12px 0; background:linear-gradient(#ebe6ce22,#e6e9d6); border-block:1px solid #b9b999 }
+.invite-team div { display:flex; flex-direction:column; align-items:center; font-size:13px; text-align:center; gap:3px }
+.invite-team b { font:700 17px var(--brush) }
+.invite-team img { width:94%; height:clamp(75px,15vh,135px); object-fit:contain }
+.invite-team .type { margin:0 2px; font-size:11px }
+.invite-rule { font-size:12px; color:#565e4c; line-height:1.7; margin:12px 0 }
+@media(max-width:500px) {
+  .route-stop { left:9px; max-width:calc(100% - 108px); gap:5px; padding:6px 9px; font-size:12px }
+  .route-stop small { display:none }
+  .seal-strip { grid-template-columns:repeat(5,1fr); gap:6px }
+  .invite-team b { font-size:15px }
+  .invite-team .type { font-size:10px }
+  .invite-banner { padding:12px }
+  .invite-banner h3 { font-size:22px }
+  .journey-copy { padding:12px }
+  .goal-shortcut { font-size:13px; padding-inline:8px; gap:4px }
+}
+
+#dialog:has(.invitation) { max-height:92dvh; padding:clamp(14px,2dvh,20px); width:min(94vw,520px) }
+#dialog:has(.invitation) .dialog-head { padding-bottom:7px; margin-bottom:8px }
+.invite-team span:has(.type) { display:flex; flex-wrap:wrap; justify-content:center }
+.chapter-map li button { display:flex; align-items:center; gap:7px; text-align:left; width:100%; padding:6px 1px }
+.chapter-map li button:hover:enabled,.waypoint-list button:hover:enabled { background:#e0e6d3 }
+.waypoint-road { color:#325a50; font-size:14px; line-height:1.65; margin-top:12px }
+.waypoint-list { margin:12px 0 }
+.waypoint-list button { display:flex; width:100%; text-align:left; align-items:center; gap:12px; padding:10px 6px; border-bottom:1px solid #bdb79b85 }
+.waypoint-list button span { flex:1; font:700 18px var(--brush) }
+.waypoint-list button small { display:block; margin-top:3px; font:12px var(--sans); color:#5d6957 }
+.folio-host { display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:space-between; padding:10px; background:#e4e8d7; border-left:3px solid #995035; font-size:14px; margin:10px 0 }
+.folio-host span { font-size:12px; color:#764027 }

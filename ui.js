@@ -4,13 +4,10 @@ function runMistcape() {
   const C=MistCatalog,G=MistGame,T=MistTrail,F=FieldRules;
   const {species,moves,types}=C;
   const $=sel=>document.querySelector(sel);
-  const KEY="mistcape.adventure.1";
+  const saves=MistSaves.create(),initial=saves.read();
+  const R=MistItinerary,I=MistInvitations;
   const music=new Audio();music.loop=true;music.volume=.3;
-  let s=G.fresh(),saved=false,saveError=false,loaded=false;
-  try {
-    const raw=localStorage.getItem(KEY);
-    if(raw){const previous=JSON.parse(raw);if(previous?.version===1&&!localStorage.getItem(KEY+".v1"))localStorage.setItem(KEY+".v1",raw);const candidate=G.loadSave(previous);if(candidate){s=candidate;loaded=true;}else saveError=true;}
-  } catch {saveError=true;}
+  let s=initial.state||G.fresh(),saveStatus=initial.status,pendingSave=null;
   let facing="down",field=null,segment=null,journey=null,queuedDirection=null;
   let frameRequest=0,gait=0,fishTimer=null,fishReady=false;
   const walkMs=136,runMs=68,cycleTiles=4;
@@ -60,8 +57,38 @@ function runMistcape() {
     return `<img class="${cls}" src="assets/color/${k}${back?"-back":""}.webp" alt="${alt}" draggable="false">`;
   }
   const btn=(label,action,arg="",cls="",disabled=false)=>`<button class="btn ${cls}" data-do="${action}" data-arg="${arg}"${disabled?" disabled":""}>${label}</button>`;
+  const V=voyageViews({icon,btn,art,elType});
   function save(){
-    try{localStorage.setItem(KEY,JSON.stringify(s));saved=true;saveError=false;}catch{saveError=true;}
+    const status=saves.write(s);
+    if(status!==saveStatus&&status!=="ok")toast(V.messages[status]);
+    saveStatus=status;
+  }
+  function exportSave(){
+    const file=new Blob([JSON.stringify(s,null,2)],{type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(file);a.download="雾岬物语-Levi-"+s.steps+"步.json";
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  }
+  function previewSave(candidate){
+    pendingSave=candidate;
+    if(!candidate){modal("无法读取存档","<p>请选择完整的雾岬物语 JSON 存档。当前进度未改变。</p>");return;}
+    modal("确认载入这份进度？",V.summary(candidate)+`<p class="note">当前进度将另存为备份，可在设置中恢复。</p>
+      <div class="tools dialog-foot">${btn("取消","close")}${btn("确认载入","confirmSave","","primary")}</div>`);
+  }
+  async function importSave(file){
+    if(!file)return;
+    try{previewSave(file.size<=5*1024*1024?saves.preview(await file.text()):null);}
+    catch{previewSave(null);}
+  }
+  function replaceSave(candidate){
+    if(!candidate)return;
+    const result=saves.replace(candidate);
+    if(result!=="ok"){
+      saveStatus=result;
+      modal("未替换当前进度",`<p>${V.messages[result]}。请先导出本页进度。</p>`);return;
+    }
+    s=candidate;saveStatus="ok";selected=s.starter||"moss";boxIndex=null;pendingSave=null;
+    closeDialog();closeMenu();paintScene();toast("已载入进度");showEvolutions().then(()=>offerNext());
   }
   function syncMusic(){
   const next=s.battle?"duel":"trail";
@@ -98,7 +125,7 @@ function runMistcape() {
   function toast(msg){$("#toast").textContent=msg;$("#toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").classList.remove("show"),2100);}
   function clearWalk(){
     cancelAnimationFrame(frameRequest);frameRequest=0;
-    segment=null;journey=null;queuedDirection=null;heldDirections.clear();
+    segment=null;cancelJourney();queuedDirection=null;heldDirections.clear();
   }
   function stopWalk(){
     const enteringBattle=segment&&s.battle;
@@ -114,31 +141,33 @@ function runMistcape() {
       ["bag","bag","行囊",s.coins+" 潮币"],
       ["dex","leaf","灵兽谱","沿岸 "+s.caught.filter(k=>species[k]&&!species[k].reserve).length+" / "+Object.values(species).filter(d=>!d.reserve).length+" 已结缘"],
       ["journal","book","冒险手记","目标与近况"],
-      ["settings","settings","设置","视角与声音"]
+      ["settings","settings","设置","存档、视角与声音"]
     ];
     const entry=entries.find(([k])=>k===page),home=page==="home";
     let body="";
     if(home){
       body=`<div class="menu-vista"><strong>${s.starter?regionName():"雾岬研究站"}</strong><span>Levi　·　徽章 ${Number(s.badge)+Number(s.secondBadge)} / 2</span></div>
-      <nav class="menu-list" aria-label="冒险菜单栏目">${entries.map(([k,i,n,meta])=>`<button data-do="tab" data-arg="${k}" ${(!s.starter&&["places","bag","journal"].includes(k))?"disabled":""}><span class="menu-symbol">${icon(i)}</span><span><b>${n}</b><small>${meta}</small></span>${icon("chevron")}</button>`).join("")}</nav>
-      <div class="menu-save">${icon(saveError?"info":"save")}${saveError?"存档不可用":saved?"进度已保存":"本地自动存档"}</div>`;
+      ${V.shortcut(s)}<nav class="menu-list" aria-label="冒险菜单栏目">${entries.map(([k,i,n,meta])=>`<button data-do="tab" data-arg="${k}" ${(!s.starter&&["places","bag","journal"].includes(k))?"disabled":""}><span class="menu-symbol">${icon(i)}</span><span><b>${n}</b><small>${meta}</small></span>${icon("chevron")}</button>`).join("")}</nav>
+      <button class="menu-save" data-do="tab" data-arg="settings">${icon(["ok","empty"].includes(saveStatus)?"save":"info")}${V.messages[saveStatus]} ${icon("chevron")}</button>`;
     }else if(page==="site")body=sitePanel(true);
     else if(page==="team")body=members();
     else if(page==="dex")body=dex();
     else if(page==="bag")body=bagContents();
     else if(page==="places"){
       const places=T.siteList(s.region),near=T.near(s.pos,s.region),[x,y]=T.toPct(s.pos,s.region);
-      body=`<div class="travel-atlas ${s.region}"><div class="atlas-position" aria-label="Levi 的位置" style="left:${x}%;top:${y}%"></div>${Object.entries(places).map(([k,d])=>`<button class="atlas-pin" style="left:${d.at[0]}%;top:${d.at[1]}%" data-do="travel" data-arg="${k}" aria-label="前往${d.name}" ${s.battle?"disabled":""}>${icon(d.icon)}</button>`).join("")}</div>
+      const goal=R.current(s),next=R.route(s,goal.region,goal.site)[0]?.site;
+      body=`<div class="travel-atlas ${s.region}"><div class="atlas-position" aria-label="Levi 的位置" style="left:${x}%;top:${y}%"></div>${Object.entries(places).map(([k,d])=>`<button class="atlas-pin ${k===next?"waypoint":""}" style="left:${d.at[0]}%;top:${d.at[1]}%" data-do="travel" data-arg="${k}" aria-label="前往${d.name}" ${s.battle?"disabled":""}>${icon(d.icon)}</button>`).join("")}</div>
       <div class="atlas-caption"><span>${icon("compass")}${regionName()}</span><span><i></i>Levi 的位置</span></div>
-      ${chapterMap()}${s.battle?"":sitePanel()}<div class="jump-list">${Object.entries(places).map(([k,d])=>`<button class="jump" data-do="travel" data-arg="${k}" ${s.battle?"disabled":""}><span class="jump-label">${icon(d.icon)}${d.name}</span>${k===near?"<small>所在地</small>":""}${icon("chevron")}</button>`).join("")}</div>`;
+      ${V.shortcut(s)}${chapterMap()}${s.battle?"":sitePanel()}<div class="jump-list">${Object.entries(places).map(([k,d])=>`<button class="jump" data-do="travel" data-arg="${k}" ${s.battle?"disabled":""}><span class="jump-label">${icon(d.icon)}${d.name}</span>${k===near?"<small>所在地</small>":k===next?"<small>沿途目标</small>":""}${icon("chevron")}</button>`).join("")}</div>`;
     }else if(page==="journal"){
       const grass=T.tallGrass(s.pos,s.region);
-      body=`<section class="journal-block"><h3>当前目标</h3><p>${nextGoal()}</p></section>${chapterJournal()}<section class="journal-block"><h3>最近记录</h3><p>${journalHTML(s.notice)}</p></section><div class="journal-location"><b>${regionName()}</b>${weatherBadge(s.battle)}<span class="ground-name">${grass?"草丛 · 可能遇敌":"平地 · 安全"}</span></div>`;
+      body=`${V.journal(s)}${chapterJournal()}<section class="journal-block"><h3>最近记录</h3><p>${journalHTML(s.notice)}</p></section><div class="journal-location"><b>${regionName()}</b>${weatherBadge(s.battle)}<span class="ground-name">${grass?"草丛 · 可能遇敌":"平地 · 安全"}</span></div>`;
     }else if(page==="settings"){
       body=`<div class="setting-list"><button data-do="sound" aria-pressed="${s.sound}">${icon(s.sound?"sound":"mute")}<b>音乐与音效</b><span>${s.sound?"已开启":"已关闭"}</span></button>
       <button data-do="camera" aria-pressed="${follow()}">${icon("compass")}<b>探索视角</b><span>${follow()?"跟随 Levi":"广角"}</span></button>
       ${document.fullscreenEnabled?`<button data-do="fullscreen" aria-pressed="${!!document.fullscreenElement}">${icon("expand")}<b>全屏显示</b><span>${document.fullscreenElement?"退出全屏":"进入全屏"}</span></button>`:""}</div>
-      <dl class="control-list"><div><dt>打开或关闭菜单</dt><dd>M</dd></div><div><dt>返回上一级</dt><dd>Esc</dd></div><div><dt>移动</dt><dd>WASD / 方向键</dd></div><div><dt>按住快跑</dt><dd>Shift</dd></div><div><dt>调查或交谈</dt><dd>E</dd></div><div><dt>自动寻路</dt><dd>点选地面或地点</dd></div></dl>`;
+      ${V.storage(s,saveStatus,!!saves.backup())}
+      <dl class="control-list"><div><dt>冒险手记</dt><dd>J</dd></div><div><dt>打开或关闭菜单</dt><dd>M</dd></div><div><dt>返回上一级</dt><dd>Esc</dd></div><div><dt>移动</dt><dd>WASD / 方向键</dd></div><div><dt>按住快跑</dt><dd>Shift</dd></div><div><dt>调查或交谈</dt><dd>E</dd></div><div><dt>自动寻路</dt><dd>点选地面或地点</dd></div></dl>`;
     }
     menu.dataset.page=page;
     const title=page==="site"?T.siteList(s.region)[T.near(s.pos,s.region)].name:entry?.[2]||"冒险菜单";
@@ -178,28 +207,19 @@ function runMistcape() {
   const itineraries={1:["coast","lanternTown","bambooRoad","kiln","ridge"],2:["cove","saltport","saltRoad","echoCave","marsh"]};
   function chapterMap(){
     const chapter=T.areas[s.region].chapter;
-    return `<details class="chapter-map"><summary>${chapter===1?"第一章 · 潮光":"第二章 · 镜潮"}行旅图</summary><ol>${itineraries[chapter].map(id=>{
+    const chapters=s.badge?[chapter,3-chapter]:[chapter];
+    return chapters.map(number=>`<details class="chapter-map"><summary>${number===1?"第一章 · 潮光":"第二章 · 镜潮"}行旅图${s.battle?"":" · 选站带路"}</summary><ol>${itineraries[number].map(id=>{
       const area=T.areas[id];
-      return `<li ${id===s.region?'aria-current="location"':""}><img src="assets/color/${id}.webp" alt=""><span><b>${area.name}</b><small>${area.type}${id===s.region?" · 当前位置":""}</small></span></li>`;
-    }).join("")}</ol><p>${chapter===1?"研究站通灯匠镇。竹影驿道分两岔，一路到古窑，一路上栖风岭。岭上松关栈门通回练习场。":"盐镜渡口通盐栈港。潮田长堤分两岔，一路进石窟，一路到鸣沙泽。芦汀旧埠通回潮汐小屋。"}</p></details>`;
+      return `<li ${id===s.region?'aria-current="location"':""}><button data-do="destinations" data-arg="${id}" ${s.battle?"disabled":""}><img src="assets/color/${id}.webp" alt=""><span><b>${area.name}</b><small>${area.type}${id===s.region?" · 当前位置":""}</small></span></button></li>`;
+    }).join("")}</ol><p>${number===1?"研究站通灯匠镇。竹影驿道分两岔，一路到古窑，一路上栖风岭。岭上松关栈门通回练习场。":"盐镜渡口通盐栈港。潮田长堤分两岔，一路进石窟，一路到鸣沙泽。芦汀旧埠通回潮汐小屋。"}</p></details>`).join("");
   }
   function chapterJournal(){
     return Object.entries(J.chapters).filter(([id])=>id==="ridge"||J.open(s,id)).map(([id,c])=>{
       const stage=s.chapters[id];
-      return `<article class="chapter-note ${id}"><div class="chapter-print" aria-hidden="true"></div><div><small>${c.badge} · ${c.region}</small><h3>${c.title}</h3><p>${[c.opening,c.clue,c.ending][stage]}</p><p>${s.expedition[id]===3?"已寻回"+J.errands[id].item:J.errands[id].goals[s.expedition[id]]}</p></div></article>`;
+      return `<article class="chapter-note ${id}"><div class="chapter-print" aria-hidden="true"></div><div><small>${c.badge} · ${c.region}</small><h3>${c.title}</h3><p>${[c.opening,c.clue,c.ending][stage]}</p><p>${J.hasTool(s,id)?"已寻回"+J.errands[id].item:J.errands[id].goals[s.expedition[id]]}</p>${s.expedition[id]>=2?`<details class="old-clue"><summary>翻阅线索</summary>${J.errands[id].lines[1]}</details>`:""}</div></article>`;
     }).join("");
   }
-  function nextGoal(){
-    if(!s.badge){
-      if(!s.camp&&!J.hasTool(s,"ridge"))return J.goal(s,"ridge")+" 林间练习场的青禾也在等你。";
-      if(!s.camp)return "回雾岬海岸的林间练习场与青禾切磋，她会打开栖风岭的栈门。";
-      return J.goal(s,"ridge");
-    }
-    if(s.secondBadge)return "两枚徽章已集齐。可以重走两条驿路，寻找野生伙伴、行旅补给和沿途的训练师。";
-    if(T.areas[s.region].chapter===1)return "回雾岬研究站或望潮灯台，从建筑菜单搭船前往盐镜湾。";
-    if(s.chapters.marsh<2)return J.goal(s,"marsh");
-    return G.hasLocal(s)?"返回盐镜观测台，挑战领航员汐弦。":"结缘盐镜湾或鸣沙泽的一种本地灵兽，再回盐镜观测台。";
-  }
+  function nextGoal(){return R.current(s).text;}
   function sitePanel(standalone=false){
   const site=activeSite(),reeds=["cove","marsh","saltRoad"].includes(s.region);
   const d=site==="cover"?{name:reeds?"湾畔芦荡":"原野高草",icon:"leaf",action:reeds?"调查潮草":"调查草丛",desc:"草叶间有灵兽活动的痕迹。穿行或调查这里，都有机会相遇。"}:T.siteList(s.region)[site],options=[];
@@ -225,16 +245,18 @@ function runMistcape() {
   if(gate&&!d.exit)options.push(crossingButton());
   const outbound=site==="lab"||site==="beacon";
   if(outbound)options.push(btn("搭船去盐镜湾","sail","","",!s.badge));
+  if(site==="beacon"&&s.secondBadge)options.unshift(btn("远域擂台 · "+(s.challengeWins?.length||0)+"/"+I.hosts.length,"challengeList",I.next(s),"primary"));
   if(site==="beacon"&&s.badge)options.push(btn("双打交流赛","pairStart"));
   if(atFishingBank()&&s.rod)options.push(btn("抛竿垂钓","fish"));
   const title=d?.name||(reeds?"滨海滩地":"海岬原野");
   const assignment=Object.values(J.chapters).find(c=>s.region===c.origin&&site===c.gate);
   const assigned=site==="camp"?"ridge":"marsh";
+  const evidence=errand&&s.expedition[d.job]===2&&errand.sites[2]===site?errand.lines[1]:"";
   const brief=errand?(s.expedition[d.job]===3?"已寻回"+errand.item:errand.goals[s.expedition[d.job]]):assignment?[assignment.opening,assignment.clue,assignment.ending][s.chapters[assigned]]:choices.length?chapter.clue:"";
   const rhythm=site==="gong"&&s.chapters.beats>0?"已敲："+Array(s.chapters.beats).fill("短").join("、")+"。":"";
   const description=d?.desc||(atFishingBank()&&s.rod?"这里靠近水边，可以在岸上抛竿。":"脚下是平地，可以自由行走。成片的高草里栖息着野生灵兽。");
   const heading=standalone?"":`<div class="where">${icon(d?.icon||"compass")}<h2>${title}</h2></div>`;
-  return `<section class="panel spot-panel">${heading}<p>${description}</p>${brief?`<p class="chapter-brief">${brief} ${rhythm}</p>`:""}<div class="tools">${options.join("")||btn("查看行囊","bag")}</div>${outbound&&!s.badge?"<p class='note'>获得望潮灯台的潮光徽章后可搭船。</p>":""}${standalone?"<p class='site-feedback' role='status'></p>":""}</section>`;
+  return `<section class="panel spot-panel">${heading}<p>${description}</p>${brief?`<p class="chapter-brief">${brief} ${rhythm}${evidence}</p>`:""}<div class="tools">${options.join("")||btn("查看行囊","bag")}</div>${outbound&&!s.badge?"<p class='note'>获得望潮灯台的潮光徽章后可搭船。</p>":""}${standalone?"<p class='site-feedback' role='status'></p><button class='site-journal' data-do='tab' data-arg='journal'>查阅手记与路线 ›</button>":""}</section>`;
 }
   function weatherBadge(b){
   const w=b?.weather||F.ambient(s);
@@ -328,43 +350,96 @@ function runMistcape() {
     field.interact.hidden=!site&&!person&&!(s.rod&&atFishingBank());
     field.interact.querySelector(".inspect-label").textContent=person?.line?"交谈 · "+person.name:d?"调查 · "+d.name:"调查";
   }
+  function stagesReadout(mods){
+    const labels={attack:"物攻",guard:"物防",special:"特攻",resist:"特防",speed:"速度"};
+    const rows=Object.entries(labels).filter(([key])=>mods[key]).map(([key,label])=>{
+      const value=mods[key];
+      return `<span class="${value>0?"raised":"lowered"}">${label} ${value>0?"+":""}${value}</span>`;
+    });
+    return rows.length?`<div class="battle-stages" aria-label="能力等级">${rows.join("")}</div>`:"";
+  }
   function meter(m,cls){
-  const data=F.abilities[F.ability(m)];
-  return `<div class="meter ${cls}"><div class="meter-head"><strong>${species[m.kind].name}</strong><small>Lv.${m.level}</small></div>${hp(m)}<div class="meter-tags">${elType(m.kind)}<span>${data[0]}</span></div>${cls==="own"?`<div class="xp-mini" aria-label="经验 ${m.xp}"><i style="width:${Math.min(100,m.xp/G.threshold(m.level)*100)}%"></i></div>`:""}</div>`;
-}
-  const battleName=mode=>G.trainers[mode]?.name||({wild:regionName()+" · 野生相遇",camp:"巡林员的切磋",beacon:"守灯人的试炼",dome:"领航员的试炼"}[mode]);
-  function duoCommands(m,j){
-  const opts=s.party.map((p,i)=>!s.battle.allies.includes(i)&&p.hp>0?`<option value="swap-${i}">换上 ${species[p.kind].name} · Lv.${p.level}</option>`:"").join("");
-  return opts+(s.supply.salves&&m.hp<G.stat(m,0)?`<option value="salves">使用草本药膏 ×${s.supply.salves}</option>`:"")+
-    (s.supply.tonic&&m.status?`<option value="tonic">使用清醒露 ×${s.supply.tonic}</option>`:"");
-}
+    const data=F.abilities[F.ability(m)],mods=cls==="own"?s.battle.playerStage:s.battle.foeStage;
+    return `<div class="meter ${cls}"><div class="meter-head"><strong>${species[m.kind].name}</strong><small>Lv.${m.level}</small></div>${hp(m)}<div class="meter-tags">${elType(m.kind)}<span>${data[0]}</span></div>${stagesReadout(mods)}${cls==="own"?`<div class="xp-mini" aria-label="经验 ${m.xp}"><i style="width:${Math.min(100,m.xp/G.threshold(m.level)*100)}%"></i></div>`:""}</div>`;
+  }
+  const battleName=mode=>mode==="challenge"?MistInvitations.hosts[s.battle.challenge].name:G.trainers[mode]?.name||({wild:regionName()+" · 野生相遇",camp:"巡林员的切磋",beacon:"守灯人的试炼",dome:"领航员的试炼"}[mode]);
+  function duoCommands(m){
+    const opts=s.party.map((p,i)=>!s.battle.allies.includes(i)&&p.hp>0?`<option value="swap-${i}">换上 ${species[p.kind].name} · Lv.${p.level}</option>`:"").join("");
+    return opts+(s.supply.salves&&m.hp<G.stat(m,0)?`<option value="salves">使用草本药膏 ×${s.supply.salves}</option>`:"")+
+      (s.supply.tonic&&m.status?`<option value="tonic">使用清醒露 ×${s.supply.tonic}</option>`:"");
+  }
+  function duoPlan(m,j,ids){
+    const b=s.battle,alive=b.rivals.map((v,i)=>({v,i})).filter(p=>p.v.hp>0);
+    const ranked=ids.flatMap(id=>alive.map(({v,i})=>({id,i,score:moves[id]?G.moveScore(m,id,v,b,b.modA[b.allies[j]]):0})));
+    const best=ranked.sort((left,right)=>right.score-left.score)[0],effect=moves[best.id]?.[6];
+    const fixed=effect==="spread"?"对手全体":["rain","sun"].includes(effect)?"全场":
+      !moves[best.id]||["protect","guard","focus","heal","cleanse","haste","ward"].includes(effect)?"自身":"";
+    // The engine still needs a live opposing seat for self and field actions.
+    const options=fixed?`<option value="${best.i}">${fixed}</option>`:alive.map(({v,i})=>`<option value="${i}" ${i===best.i?"selected":""}>${species[v.kind].name}</option>`).join("");
+    return {id:best.id,target:`<select id="duo-target-${j}" ${fixed?'disabled title="此指令自动确定作用对象"':""}>${options}</select>`};
+  }
   function pairScene() {
     const b=s.battle;
     const actors=b.allies.map(i=>s.party[i]);
-    const side=(mon,label)=>`<div class="pair-fighter ${!mon.hp?"fainted":""}">${art(mon.kind,label==="我方"?"rear-art":"")}<div class="duo-meter"><b>${species[mon.kind].name}</b><small> ${label} · Lv.${mon.level}</small>${hp(mon)}</div></div>`;
-    function plan(m,j) {
-      const usable=G.availableMoves(m),alive=b.rivals.map((v,i)=>({v,i})).filter(p=>p.v.hp>0);
-      const score=(id,target)=>moves[id][2]*(moves[id][6]==="twice"?2:1)*C.effectiveness(moves[id][1],target.kind)*moves[id][3]/100;
-      const ranked=usable.flatMap(id=>alive.map(({v,i})=>({id,i,value:score(id,v)}))).sort((a,d)=>d.value-a.value);
-      const best=ranked[0];
-      return `<div class="pair-order"><b>${species[m.kind].name}</b><label>回合指令<select id="duo-move-${j}">${usable.map(id=>`<option value="${id}" ${id===best.id?"selected":""}>${moves[id][0]} · ${id==="strain"?"∞":m.skills.find(k=>k.id===id).pp} PP</option>`).join("")}${duoCommands(m,j)}</select></label><label>目标<select id="duo-target-${j}">${alive.map(({v,i})=>`<option value="${i}" ${i===best.i?"selected":""}>${species[v.kind].name}</option>`).join("")}</select></label></div>`;
+    const side=(mon,label,mods)=>`<div class="pair-fighter ${!mon.hp?"fainted":""}">${art(mon.kind,label==="我方"?"rear-art":"")}<div class="duo-meter"><b>${species[mon.kind].name}</b><small> ${label} · Lv.${mon.level}</small>${hp(mon)}${stagesReadout(mods)}</div></div>`;
+    function plan(m,j){
+      const usable=G.availableMoves(m),best=duoPlan(m,j,usable);
+      return `<div class="pair-order"><b>${species[m.kind].name}</b><label>回合指令<select id="duo-move-${j}">${usable.map(id=>`<option value="${id}" ${id===best.id?"selected":""}>${moves[id][0]} · ${id==="strain"?"∞":m.skills.find(k=>k.id===id).pp} PP</option>`).join("")}${duoCommands(m)}</select></label><label>目标${best.target}</label></div>`;
     }
     return `<section class="wrap page battle"><div class="page-title"><div><h1>灯台双打交流赛</h1><p>回合 ${String(b.round).padStart(2,"0")}　·　双打</p></div>${btn(icon("book")+" 记录","history")}</div>
-    <div class="arena duo-arena w-${b.weather} region-${s.region}">${weatherBadge(b)}<div class="pair-side">${actors.map(m=>side(m,"我方")).join("")}</div><div class="pair-side rival-side">${b.rivals.map(m=>side(m,"对手")).join("")}</div></div>
+    <div class="arena duo-arena w-${b.weather} region-${s.region}">${weatherBadge(b)}<div class="pair-side">${actors.map((m,j)=>side(m,"我方",b.modA[b.allies[j]])).join("")}</div><div class="pair-side rival-side">${b.rivals.map((m,i)=>side(m,"对手",b.modF[i])).join("")}</div></div>
     <div class="battle-desk"><div class="panel" aria-live="polite"><div class="small-label">战斗记录</div><ul class="battle-log">${b.lines.map(l=>`<li>${journalHTML(l)}</li>`).join("")}</ul></div><div class="panel">${b.result?`<h2>${b.result==="win"?"双打获胜":"挑战结束"}</h2><div class="dialog-foot">${btn(b.result==="win"?"继续探索":"回研究站休整","leave","","primary")}</div>`:`${actors.map(plan).join("")}<div class="dialog-foot">${btn("执行本回合","pairRound","","primary")}</div>`}</div></div></section>`;
+  }
+  const battleSkills=m=>m.skills.some(k=>k.pp>0)?m.skills:[{id:"strain",pp:1}];
+  const hpRange=(low,high)=>low===high?String(low):low+"–"+high;
+  function forecast(a,id,f,b){
+    const [,type,power,,,category]=moves[id];
+    if(!power)return {tag:"变化",summary:types[type][0],detail:"不直接造成伤害"};
+    const {min,max,absorbed}=G.previewMove(a,id,f,b,b.playerStage,b.foeStage);
+    if(absorbed){
+      const cap=G.stat(f,0),heal=Math.min(cap-f.hp,Math.max(1,Math.floor(cap/4)));
+      return {tag:"蓄流吸收",tone:"risk",summary:"0 HP",detail:heal?`对手回复 ${heal} HP`:"对手体力已满"};
+    }
+    const eff=C.effectiveness(type,f.kind);
+    const tag=eff>1?"克制 ×"+eff:eff<1?"抵抗 ×"+eff:category==="physical"?"物理":"特殊";
+    const left=hpRange(Math.max(0,f.hp-max),Math.max(0,f.hp-min));
+    return {tag,tone:eff>1?"strong":eff<1?"risk":"",summary:hpRange(min,max)+" HP",detail:`命中后对手剩余 ${left} HP`};
+  }
+  function moveButton(a,sk,f,b){
+    const [name,type,,,max]=moves[sk.id],view=forecast(a,sk.id,f,b);
+    const pp=sk.id==="strain"?"∞":sk.pp+"/"+max;
+    return `<button class="move" data-do="move" data-arg="${sk.id}" title="${moveInfo(sk.id)}" ${sk.pp?"":"disabled"}>
+      <span class="move-line"><strong>${icon(types[type][1])} ${name}</strong><span class="move-pp">PP ${pp}</span></span>
+      <small class="move-line"><span class="${view.tone||""}">${view.tag}</span><span>${view.summary}</span></small>
+    </button>`;
+  }
+  function analyzeMoves(){
+    const b=s.battle,a=s.party[b.lead],f=b.rivals[b.foe];
+    const rows=battleSkills(a).map(({id,pp})=>{
+      const [name,type,power]=moves[id],view=forecast(a,id,f,b);
+      return `<section class="analysis-row">
+        <div class="move-line"><strong>${icon(types[type][1])} ${name}${pp?"":" · PP 用尽"}</strong><b class="${view.tone||""}">${power?view.tag+" · "+view.summary:view.tag}</b></div>
+        <p>${moveInfo(id)}</p>${power?`<p class="analysis-after">${view.detail}</p>`:""}
+      </section>`;
+    }).join("");
+    modal("招式分析",`<div class="move-analysis">
+      <div class="move-line"><b>对手 · ${species[f.kind].name}</b><span>HP ${f.hp} / ${G.stat(f,0)}</span></div>
+      ${rows}
+      <p class="note">按当前天气、能力等级和异常状态，估算命中且未击中要害时的伤害。连击按两次都命中计算。对手先行动、护幕或携带物触发都可能改变结果。</p>
+    </div>`);
   }
   function battles(){
     if(s.battle.mode==="pair") return pairScene();
     const b=s.battle,a=s.party[b.lead],f=b.rivals[b.foe],lost=a.hp<=0,result=b.result;
-    const title={win:b.mode==="beacon"?"潮光徽章":b.mode==="dome"?"镜潮徽章":"对战胜利",caught:"成功结缘",loss:"返回研究站",run:"安全离开"}[result];
-    const sks=a.skills.some(k=>k.pp>0)?a.skills:[{id:"strain",pp:1}];
+    const title={win:b.mode==="challenge"?C.reserve[b.challenge].habitat+" · 会武胜利":b.mode==="beacon"?"潮光徽章":b.mode==="dome"?"镜潮徽章":"对战胜利",caught:"成功结缘",loss:"队伍需要休整",run:"安全离开"}[result];
+    const sks=battleSkills(a);
     const caught=result==="caught";
-    const resultNote=caught?journalHTML(b.lines.at(-1)||species[f.kind].name+"已结缘。"):result==="win"&&b.mode==="beacon"?"山口与海岸的两点灯火亮起。研究站与灯台的渡船可以出海了。":result==="win"&&b.mode==="dome"?"盐船已循钟声归港。汐弦把镜潮徽章和那张潮尺拓片一并还给了你。":"本场对战已经结束。";
-    const commands=result?`<div class="badge-box">${caught?art(f.kind,"bond-portrait"):icon(b.mode==="beacon"&&result==="win"?"award":"flag")}<div><h2 class="result-title">${title}</h2><p class="note">${resultNote}</p></div></div><div class="dialog-foot">${btn(result==="loss"?"回研究站休整":"继续探索","leave","","primary")}</div>`:
+    const resultNote=result==="win"&&b.mode==="challenge"?"会武印记 "+(s.challengeWins?.length||0)+" / "+I.hosts.length+"　"+journalHTML(b.lines.at(-1)):caught?journalHTML(b.lines.at(-1)||species[f.kind].name+"已结缘。"):result==="win"&&b.mode==="beacon"?"山口与海岸的两点灯火亮起。研究站与灯台的渡船可以出海了。":result==="win"&&b.mode==="dome"?"盐船已循钟声归港。汐弦把镜潮徽章和那张潮尺拓片一并还给了你。":"本场对战已经结束。";
+    const commands=result?`<div class="badge-box">${caught?art(f.kind,"bond-portrait"):icon(b.mode==="beacon"&&result==="win"?"award":"flag")}<div><h2 class="result-title">${title}</h2><p class="note">${resultNote}</p></div></div><div class="dialog-foot">${btn(result==="loss"?"回补给点休整":"继续探索","leave","","primary")}</div>`:
       lost?`<h2>更换出战伙伴</h2><p class="note">当前伙伴已失去战斗能力。</p><div class="dialog-foot">${btn("选择队友","switchDialog","","primary")}</div>`:
-      `<div class="small-label">选择招式</div><div class="moves">${sks.map(sk=>{const [n,t,p,,max]=moves[sk.id];const eff=C.effectiveness(t,f.kind);return `<button class="move" data-do="move" data-arg="${sk.id}" ${sk.pp?"":"disabled"}><strong>${icon(types[t][1])} ${n}</strong><small>${types[t][0]} · ${p?(t==="volt"&&F.ability(f)==="coil"?"对手吸收":eff>1?"克制 ×"+eff:eff<1?"抵抗 ×"+eff:"威力 "+p):"变化"}　 PP ${sk.pp}/${max}</small></button>`;}).join("")}</div>
+      `<div class="move-line command-heading"><span class="small-label">选择招式 · 预计伤害</span>${btn(icon("info")+"招式分析","analysis","","analysis-trigger")}</div><div class="moves">${sks.map(sk=>moveButton(a,sk,f,b)).join("")}</div>
        <div class="tools battle-actions">${btn("换伙伴","switchDialog","","",s.party.filter(m=>m.hp>0).length<2)}${btn("药膏 ×"+s.supply.salves,"salve","","",!s.supply.salves||a.hp===G.stat(a,0))}${a.status?btn("清醒露 ×"+s.supply.tonic,"tonic","","",!s.supply.tonic):""}${b.mode==="wild"?btn("结缘铃 ×"+s.supply.bells,"bell","","",!s.supply.bells)+btn("离开","run"):""}</div>`;
-    return `<section class="wrap page battle"><div class="page-title"><div><h1>${battleName(b.mode)}</h1><p>回合 ${String(b.round).padStart(2,"0")}　·　${b.mode==="wild"?"野生相遇":"训练师对战　"+(b.foe+1)+" / "+b.rivals.length}</p></div>${btn(icon("book")+" 记录","history")}</div>
+    return `<section class="wrap page battle"><div class="page-title"><div><h1>${battleName(b.mode)}</h1><p>回合 ${String(b.round).padStart(2,"0")}　·　${b.mode==="wild"?"野生相遇":(b.mode==="challenge"?"远域擂台":"训练师对战")+"　"+(b.foe+1)+" / "+b.rivals.length}</p></div>${btn(icon("book")+" 记录","history")}</div>
     <div class="arena w-${b.weather} region-${s.region}">${weatherBadge(b)}${art(a.kind,"fighter ally")}${caught?"":art(f.kind,"fighter foe")+meter(f,"enemy")}${meter(a,"own")}</div><div class="battle-desk"><div class="panel" aria-live="polite"><div class="small-label">战斗记录</div><ul class="battle-log">${b.lines.map(l=>`<li>${journalHTML(l)}</li>`).join("")}</ul></div><div class="panel">${commands}</div></div></section>`;
   }
   function members(){
@@ -385,8 +460,8 @@ function runMistcape() {
     if(dexBook==="far"){
       const area=C.reserve[farArea];
       return `${tabs}<label class="folio-select">拟定栖地 <select id="far-area">${C.reserve.map((a,i)=>`<option value="${i}" ${i===farArea?"selected":""}>${a.habitat}</option>`).join("")}</select></label>
-      <p class="note">远域卷收录后续地图的考察画稿。当前两章可在沿岸卷查看当地灵兽。</p>${area.families.map(f=>{
-        const line=C.familyOf[f.id];return `<section class="dex-family"><h3>${C.lineage(f.id)}</h3><p class="note">${species[f.id].source} · ${f.motif}</p><div class="dex-grid">${line.map(k=>`<article class="dex-entry ${species[k].type}">${plate(k)}<div class="member-info"><h2>${species[k].name}</h2><small>${species[k].role} · ${line.length===1?"不进化":(line.indexOf(k)+1)+" / "+line.length+" 阶"}</small><p>${species[k].desc}</p>${btn("查看档案与招式","specPath",k)}</div></article>`).join("")}</div></section>`;
+      ${V.sightings(s,farArea)}${area.families.map(f=>{
+        const line=C.familyOf[f.id];return `<section class="dex-family"><h3>${C.lineage(f.id)}</h3><p class="note">${species[f.id].source} · ${f.motif}</p><div class="dex-grid">${line.map(k=>`<article class="dex-entry ${species[k].type}">${plate(k)}<div class="member-info"><h2>${species[k].name}</h2><small>${species[k].role} · ${line.length===1?"不进化":(line.indexOf(k)+1)+" / "+line.length+" 阶"}</small><p>${species[k].desc}</p>${s.seen.includes(k)?'<span class="chip">会武目击</span>':""}${btn("查看档案与招式","specPath",k)}</div></article>`).join("")}</div></section>`;
       }).join("")}`;
     }
     const local=C.lineages.filter(line=>!species[line[0]].reserve),count=local.flat().length;
@@ -430,14 +505,14 @@ function runMistcape() {
     running=held;
     if(!segment)return;
     const now=performance.now(),progress=Math.min(1,Math.max(0,(now-segment.start)/segment.duration));
-    segment.duration=held?runMs:walkMs;
+    segment.duration=held||journey?.legs?runMs:walkMs;
     segment.start=now-progress*segment.duration;
   }
   function takeStep(dest,start){
     const from=s.pos;
     if(!G.step(s,dest))return false;
     facing=dest.x>from.x?"right":dest.x<from.x?"left":dest.y>from.y?"down":"up";
-    segment={from,to:dest,start,duration:running?runMs:walkMs};
+    segment={from,to:dest,start,duration:(running||journey?.legs)?runMs:walkMs};
     save();
     return true;
   }
@@ -454,7 +529,7 @@ function runMistcape() {
     if(journey){
       if(journey.index<journey.path.length&&takeStep(journey.path[journey.index++],start))return true;
       const {site,visitor}=journey;
-      journey=null;
+      cancelJourney();
       if(visitor){meet(visitor);return false;}
       if(site&&T.near(s.pos,s.region)===site){
         toast("已抵达"+T.siteList(s.region)[site].name);field.map.focus({preventScroll:true});
@@ -470,6 +545,7 @@ function runMistcape() {
       segment=null;gait=(gait+1)%cycleTiles;
       if(s.battle){render();beep(580,true);return;}
       const site=T.near(s.pos,s.region),d=T.siteList(s.region)[site];
+      if(journey?.legs&&journey.index===journey.path.length){finishLeg(journey.legs);return;}
       if(d?.exit&&(!journey||journey.index===journey.path.length)){
         const endpoint=T.toGrid(d.at,s.region);
         if(endpoint.x===s.pos.x&&endpoint.y===s.pos.y){
@@ -496,9 +572,35 @@ function runMistcape() {
     if(nextStep(now))walkFrame(now);
     else if(field)paintPosition(s.pos,0);
   }
+  function cancelJourney(){
+    if(journey?.legs)$(".route-stop")?.remove();
+    journey=null;
+  }
+  function startGuide(legs){
+    if(!fieldOpen())return;
+    const leg=legs[0];
+    if(!leg||s.region!==leg.region){toast("路线已变化，请重新打开手记。");return;}
+    const target=T.toGrid(T.siteList(s.region)[leg.site].at,s.region);
+    const path=T.route(s.pos,target,s.region);
+    if(!path){toast("这里暂时无法通行。");return;}
+    if(!path.length||leg.action==="arrive"&&activeSite()===leg.site){finishLeg(legs);return;}
+    journey={path,index:0,site:leg.site,legs};
+    $(".field-hud").insertAdjacentHTML("beforeend",V.travel(leg));
+    startWalking();
+  }
+  function finishLeg(legs){
+    const [leg,...rest]=legs;
+    stopWalk();
+    if(T.near(s.pos,s.region)!==leg.site){toast("路线已中断，请重新带路。");return;}
+    if(leg.action==="arrive"){openMenu("site");return;}
+    // Use the same checks and arrival positions as the building menu.
+    const crossed=leg.action==="sail"?G.sail(s):leg.action==="cross"?J.crossing(s,leg.arg):J.walkPassage(s);
+    if(!crossed){toast(s.notice||"暂时无法通过。");return;}
+    save();render();beep(480,true);startGuide(rest);
+  }
   function go(dest,site){
     if(!fieldOpen())return;
-    heldDirections.clear();queuedDirection=null;journey=null;
+    heldDirections.clear();queuedDirection=null;cancelJourney();
     const target=site?dest:T.nearestGround(dest,s.region,1,s.pos);
     const path=T.route(s.pos,target,s.region);
     if(!path){toast("这里无法落脚，请选择附近的陆地。");return;}
@@ -524,7 +626,7 @@ function runMistcape() {
     const path=T.approach(s.pos,id,s.region);
     if(!path){toast("从另一边靠近这里试试。");return;}
     heldDirections.clear();queuedDirection=null;
-    journey={path,index:0,visitor:id};
+    cancelJourney();journey={path,index:0,visitor:id};
     startWalking();
   }
   function inspect(){
@@ -667,7 +769,7 @@ function runMistcape() {
   function fieldOpen(){return s.starter&&!s.battle&&!menu.open&&!$("#dialog").open;}
   function pressDirection(source,k){
     if(!fieldOpen()||heldDirections.has(source))return;
-    journey=null;queuedDirection=k;heldDirections.set(source,k);startWalking();
+    cancelJourney();queuedDirection=k;heldDirections.set(source,k);startWalking();
   }
   function releaseDirection(source){
     if(heldDirections.delete(source)&&!segment&&heldDirections.size)startWalking();
@@ -675,6 +777,21 @@ function runMistcape() {
   function action(op,arg){
     if(presenting||(segment&&s.battle))return;
     switch(op){
+      case "exportSave":exportSave();break;
+      case "pickSave":$("#saveFile").click();break;
+      case "backupSave":previewSave(saves.backup());break;
+      case "confirmSave":replaceSave(pendingSave);break;
+      case "reloadSave":location.reload();break;
+      case "challengeList":{
+        const index=Number(arg);
+        if(I.ready(s)&&I.hosts[index]){
+          modal("远域擂台",V.invitation(s,index));
+          $("#dialog .seal-strip [aria-pressed=true]").focus({preventScroll:true});
+        }break;
+      }
+      case "challengeStart":
+        if(G.startChallenge(s,Number(arg))){closeDialog();closeMenu();save();beep(570,true);render();}
+        break;
       case "select":choose(arg);break;
       case "depart":if(G.start(s,selected)){beep(523,true);save();render();window.scrollTo(0,0);}break;
       case "menu":openMenu();break;
@@ -682,6 +799,20 @@ function runMistcape() {
       case "tab":if(arg==="adventure")closeMenu();else openMenu(arg);break;
       case "sound":s.sound=!s.sound;save();syncMusic();beep(660);drawMenu();menu.querySelector("[data-do=sound]")?.focus();break;
       case "visit":visit(arg);break;
+      case "destinations":
+        if(!s.battle&&Object.hasOwn(T.areas,arg))modal("选择目的地",V.destinations(s,arg));
+        break;
+      case "guideTo":{
+        const [region,site]=arg.split(","),legs=R.route(s,region,site);
+        if(legs.length){closeDialog();closeMenu();stopWalk();startGuide(legs);}
+        break;
+      }
+      case "guide":{
+        if(s.battle||!s.starter)break;
+        const goal=R.current(s);
+        closeMenu();stopWalk();startGuide(R.route(s,goal.region,goal.site));break;
+      }
+      case "stopGuide":stopWalk();break;
       case "travel":if(s.battle)break;closeMenu();go(T.toGrid(T.siteList(s.region)[arg].at,s.region),arg);break;
       case "step":pressDirection("tap",arg);releaseDirection("tap");break;
       case "inspect":inspect();break;
@@ -758,12 +889,13 @@ function runMistcape() {
         if(G.pairRound(s,orders,Math.random,events))presentRound(events);else toast("请选不同的替补，并确认道具数量足够。");
         break;
       }
+      case "analysis":analyzeMoves();break;
       case "history":modal("战斗记录",`<ul class="battle-log">${s.battle.history.map(l=>`<li>${journalHTML(l)}</li>`).join("")}</ul>`);break;
       case "leave":if(G.leaveBattle(s)){save();render();offerNext();}break;
       case "boxSelect":boxIndex=Number(arg);teamDialog("swap");break;
       case "swap":if(activeSite()==="lab"&&!s.battle&&s.box[boxIndex]&&s.party[arg]){[s.box[boxIndex],s.party[arg]]=[s.party[arg],s.box[boxIndex]];G.restore(s);save();closeDialog();render();}break;
-      case "resetPrompt":modal("重新开始冒险？",`<p>将清除当前队伍、图鉴和徽章，回到研究站重新选择初始伙伴。</p><div class="tools dialog-foot">${btn("保留进度","close","","primary")}${btn("清除并重开","reset")}</div>`);break;
-      case "reset":{const sound=s.sound;s=G.fresh();s.sound=sound;selected="moss";closeDialog();closeMenu();save();render();break;}
+      case "resetPrompt":modal("重新开始冒险？",`<p>当前进度将另存为备份。回到研究站后，可在设置中恢复。</p><div class="tools dialog-foot">${btn("保留进度","close","","primary")}${btn("备份并重开","reset")}</div>`);break;
+      case "reset":{const fresh=G.fresh();fresh.sound=s.sound;replaceSave(fresh);break;}
     }
   }
   document.addEventListener("pointerdown",syncMusic);
@@ -801,13 +933,15 @@ function runMistcape() {
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu();
   });
   document.addEventListener("change",e=>{
+    if(e.target.id==="saveFile"){
+      const file=e.target.files[0];e.target.value="";importSave(file);return;
+    }
     if(e.target.id==="far-area"){farArea=Number(e.target.value);drawMenu("dex");return;}
     if(!e.target.id?.startsWith("duo-move-"))return;
     const j=e.target.id.slice(9),target=$("#duo-target-"+j),value=e.target.value;
     if(!target)return;
-    const fixedTarget=value.startsWith("swap-")||["salves","tonic"].includes(value)||["spread","rain","sun","protect","guard","focus","heal","cleanse","haste","ward"].includes(moves[value]?.[6]);
-    target.disabled=fixedTarget;
-    target.setAttribute("title",fixedTarget?"此指令自动确定作用对象":"选择对手");
+    const m=s.party[s.battle.allies[j]];
+    target.outerHTML=duoPlan(m,j,[value]).target;
   });
   document.addEventListener("keydown",e=>{
     setRunning(e.shiftKey);
@@ -816,6 +950,9 @@ function runMistcape() {
     }
     if(presenting||e.altKey||e.ctrlKey||e.metaKey||$("#dialog").open)return;
     const k=e.key.toLowerCase();
+    if(k==="j"&&s.starter&&!e.repeat&&!(segment&&s.battle)){
+      e.preventDefault();if(menu.open&&menuPage==="journal")closeMenu();else openMenu("journal");return;
+    }
     if(k==="m"||(!menu.open&&k==="escape")){
       e.preventDefault();
       if(!e.repeat&&!(segment&&s.battle)){if(menu.open)closeMenu();else openMenu();}
@@ -838,7 +975,15 @@ function runMistcape() {
   function releaseControls(){setRunning(false);stopWalk();}
   window.addEventListener("blur",releaseControls);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseControls();syncMusic();});
-  if(loaded)save();render();if(saveError)toast("本地存档暂不可读，当前会话仍可游玩。");
+  window.addEventListener("storage",e=>{
+    if((e.key===MistSaves.KEY||e.key===null)&&saves.changed()&&saveStatus!=="conflict"){
+      saveStatus="conflict";toast(V.messages.conflict+"，请到设置重新载入。");
+      if(menu.open&&["settings","home"].includes(menuPage))drawMenu();
+    }
+  });
+  if(initial.state)save();
+  render();
+  if(!["ok","empty"].includes(initial.status))toast(V.messages[initial.status]);
   showEvolutions().then(offerNext);
 }
 runMistcape();
